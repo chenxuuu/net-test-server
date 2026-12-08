@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use log::{debug, info, warn};
 use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
-    net::{tcp::OwnedWriteHalf, TcpListener, TcpStream},
+    io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
+    net::TcpListener,
     select,
     sync::{mpsc, watch},
     time::Duration,
@@ -40,7 +40,7 @@ pub async fn run_listener(
         select! {
             result = listener.accept() => match result {
                 Ok((socket, addr)) => {
-                    tokio::spawn(run_client(session.clone(), socket, addr.to_string()));
+                    tokio::spawn(run_connection(session.clone(), socket, addr.to_string()));
                 }
                 Err(err) => {
                     warn!("tcp accept on port {port} failed: {err}");
@@ -54,8 +54,11 @@ pub async fn run_listener(
     info!("tcp port {port} stopped");
 }
 
-/// 处理单个 TCP 客户端：读方向推给浏览器，写方向消费浏览器下发的数据
-async fn run_client(session: Arc<Session>, socket: TcpStream, addr: String) {
+/// 处理单个 TCP / TLS 客户端：读方向推给浏览器，写方向消费浏览器下发的数据
+pub async fn run_connection<S>(session: Arc<Session>, stream: S, addr: String)
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
     let registration = session.register_tcp_client().await;
     let id = registration.id;
     let data_rx = registration.data_rx;
@@ -70,7 +73,7 @@ async fn run_client(session: Arc<Session>, socket: TcpStream, addr: String) {
         .await;
     info!("client {id} connected from {addr}");
 
-    let (mut reader, writer) = socket.into_split();
+    let (mut reader, writer) = tokio::io::split(stream);
     let writer_id = id.clone();
     let writer_close_tx = close_tx.clone();
     let writer_close_rx = close_rx.clone();
@@ -114,12 +117,14 @@ async fn run_client(session: Arc<Session>, socket: TcpStream, addr: String) {
     info!("client {id} disconnected");
 }
 
-async fn write_loop(
+async fn write_loop<W>(
     client_id: String,
-    mut writer: OwnedWriteHalf,
+    mut writer: W,
     mut data_rx: mpsc::Receiver<Vec<u8>>,
     mut close_rx: watch::Receiver<bool>,
-) {
+) where
+    W: AsyncWrite + Unpin,
+{
     loop {
         select! {
             message = data_rx.recv() => match message {

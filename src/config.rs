@@ -14,6 +14,8 @@ pub const TCP_READ_BUFFER: usize = 4096;
 pub const UDP_READ_BUFFER: usize = 65535;
 /// 单个会话内最多跟踪的 UDP 对端数量，避免伪造来源耗尽内存
 pub const MAX_UDP_PEERS: usize = 64;
+/// TLS 握手超时时间（秒），避免空闲连接长期占用任务
+pub const TLS_HANDSHAKE_TIMEOUT_SECS: u64 = 10;
 /// WebSocket 事件队列容量。队列满时反向阻塞 TCP 读取，形成背压。
 pub const EVENT_CHANNEL_CAPACITY: usize = 256;
 /// 单个 TCP 客户端下行数据的缓冲队列容量

@@ -41,6 +41,7 @@ npm run build    # vue-tsc -b && vite build，输出到 ../web
 | `TCP_READ_BUFFER` | `4096` | 单个 TCP 连接的读缓冲大小 |
 | `UDP_READ_BUFFER` | `65535` | 单个 UDP 数据报的读缓冲大小 |
 | `MAX_UDP_PEERS` | `64` | 单个会话最多跟踪的 UDP 对端数量 |
+| `TLS_HANDSHAKE_TIMEOUT_SECS` | `10` | TLS 握手超时时间（秒） |
 | `EVENT_CHANNEL_CAPACITY` | `256` | 发往浏览器的有界事件队列容量 |
 | `CLIENT_CHANNEL_CAPACITY` | `64` | 单个 TCP 客户端下行数据队列容量 |
 
@@ -113,6 +114,10 @@ Restart=always
 ### 修改了前端但页面没变化
 
 先执行 `cd web_src && npm run build`，再重启后端或刷新页面；开发时应使用 `npm run dev`，不要直接打开构建后的页面。
+
+### TLS 设备连接失败
+
+服务端使用运行时生成的自签名证书（CN 为 `rcgen self signed cert`）。设备/测试客户端需要关闭证书校验，或手动信任证书后才能完成握手；握手超时默认 10 秒。
 
 ### 端口被占用
 

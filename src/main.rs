@@ -4,6 +4,7 @@ mod ports;
 mod protocol;
 mod session;
 mod tcp;
+mod tls;
 mod udp;
 mod ws;
 

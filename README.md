@@ -1,6 +1,6 @@
 # net-test-server
 
-在线 TCP / UDP 调试服务，功能对标 [netlab.luatos.com](https://netlab.luatos.com/)。浏览器通过 WebSocket 控制，服务端为每个页面会话分配一个临时端口；设备通过 TCP 连接或 UDP 报文接入后，即可在浏览器里收发数据，IPv4 / IPv6 均可访问。
+在线 TCP / UDP / TLS 调试服务，功能对标 [netlab.luatos.com](https://netlab.luatos.com/)。浏览器通过 WebSocket 控制，服务端为每个页面会话分配一个临时端口；设备通过 TCP、TLS 连接或 UDP 报文接入后，即可在浏览器里收发数据，IPv4 / IPv6 均可访问。
 
 ## 快速开始
 

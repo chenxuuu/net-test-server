@@ -1189,6 +1189,16 @@ body::before {
   );
 }
 
+/* TLS 提示 */
+.port-note {
+  margin: var(--space-2) 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  line-height: 1.5;
+  text-align: center;
+  color: var(--text-muted);
+}
+
 /* ============================================
    Confirm Modal - 确认弹窗
    ============================================ */

@@ -11,7 +11,7 @@ use crate::{
     ports::PortAllocator,
     protocol::{CloseClient, CreatePort, SendData, ServerMessage},
     session::Session,
-    tcp, udp,
+    tcp, tls, udp,
 };
 
 /// 每个浏览器 WebSocket 连接对应一个独立会话：
@@ -114,6 +114,7 @@ async fn create_port(session: &Arc<Session>, ports: &PortAllocator, command: Cre
     let kind = match command.kind.as_deref() {
         None | Some("tcp") => "tcp",
         Some("udp") => "udp",
+        Some("tls") => "tls",
         Some(other) => {
             session
                 .error(format!("unsupported port type: {other}"))
@@ -139,11 +140,11 @@ async fn create_port(session: &Arc<Session>, ports: &PortAllocator, command: Cre
         session.error("port already created").await;
         return;
     }
-    if kind == "udp" {
-        tokio::spawn(udp::run_listener(session.clone(), lease, close_rx));
-    } else {
-        tokio::spawn(tcp::run_listener(session.clone(), lease, close_rx));
-    }
+    match kind {
+        "udp" => tokio::spawn(udp::run_listener(session.clone(), lease, close_rx)),
+        "tls" => tokio::spawn(tls::run_listener(session.clone(), lease, close_rx)),
+        _ => tokio::spawn(tcp::run_listener(session.clone(), lease, close_rx)),
+    };
 }
 
 /// 关闭当前端口：先通知浏览器，再断开所有设备；监听任务退出后端口租约归还

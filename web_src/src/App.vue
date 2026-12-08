@@ -31,6 +31,10 @@ const messageContainerRef = ref<HTMLElement | null>(null);
 // 显示模式: 默认 ASCII
 const displayMode = ref<'hex' | 'ascii'>('ascii');
 
+const portLabel = computed(() =>
+  portType.value === 'udp' ? 'UDP' : portType.value === 'tls' ? 'TLS' : 'TCP',
+);
+
 // 关闭端口确认弹窗
 const showCloseConfirm = ref(false);
 
@@ -156,7 +160,7 @@ onUnmounted(() => {
             <path d="M12 17V21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
             <circle cx="12" cy="10" r="3" stroke="currentColor" stroke-width="2"/>
           </svg>
-          <span class="logo-text">在线 TCP/UDP 调试工具 支持 IPV6</span>
+          <span class="logo-text">在线 TCP/UDP/TLS 调试工具 支持 IPV6</span>
         </div>
         
         <div class="status-indicator" :class="{ connected }">
@@ -184,7 +188,7 @@ onUnmounted(() => {
             <!-- Port Module -->
             <div v-if="port" class="port-module">
               <div class="port-module-header">
-                <span class="port-module-title">{{ portType === 'udp' ? 'UDP 端口' : 'TCP 端口' }}</span>
+                <span class="port-module-title">{{ portLabel }} 端口</span>
                 <div class="port-module-status">
                   <div class="port-module-led"></div>
                   <button
@@ -220,6 +224,9 @@ onUnmounted(() => {
                     </svg>
                   </div>
                 </div>
+                <p v-if="portType === 'tls'" class="port-note">
+                  TLS 使用自签名证书，设备需关闭证书校验
+                </p>
               </div>
             </div>
             
@@ -249,6 +256,17 @@ onUnmounted(() => {
                   <path d="M12 8V16M8 12H16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
                 </svg>
                 创建 UDP 端口
+              </button>
+              <button
+                class="btn btn-primary btn-block"
+                @click="createPort('tls')"
+                :disabled="!connected"
+              >
+                <svg class="icon" viewBox="0 0 24 24" fill="none">
+                  <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2"/>
+                  <path d="M12 8V16M8 12H16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+                创建 TLS 端口
               </button>
             </div>
 
@@ -371,7 +389,7 @@ onUnmounted(() => {
                 <path d="M7 8L10 11L7 14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
                 <path d="M12 14H17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
               </svg>
-              <h3 class="welcome-title">TCP / UDP 调试控制台</h3>
+              <h3 class="welcome-title">TCP / UDP / TLS 调试控制台</h3>
               <p class="welcome-subtitle">选择 TCP 或 UDP 并创建端口开始调试</p>
             </div>
           </div>
@@ -527,7 +545,7 @@ onUnmounted(() => {
       <div class="modal">
         <h3 class="modal-title">关闭端口</h3>
         <p class="modal-text">
-          确定关闭 {{ portType === 'udp' ? 'UDP' : 'TCP' }} 端口 {{ port }} 吗？关闭后已连接的设备会断开。
+          确定关闭 {{ portLabel }} 端口 {{ port }} 吗？关闭后已连接的设备会断开。
         </p>
         <div class="modal-actions">
           <button class="btn btn-ghost" @click="cancelClosePort">取消</button>
