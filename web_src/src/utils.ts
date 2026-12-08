@@ -10,7 +10,7 @@
 export function hexToText(hex: string): string {
   let text = '';
   for (let i = 0; i < hex.length; i += 2) {
-    const code = parseInt(hex.substr(i, 2), 16);
+    const code = parseInt(hex.slice(i, i + 2), 16);
     // Printable ASCII characters
     if (code >= 32 && code <= 126) {
       text += String.fromCharCode(code);
@@ -37,8 +37,9 @@ export function hexToText(hex: string): string {
  * Convert text to hex string
  */
 export function textToHex(text: string): string {
-  return Array.from(text)
-    .map(c => c.charCodeAt(0).toString(16).padStart(2, '0'))
+  // 按 UTF-8 编码，保证中文、emoji 等非 ASCII 文本也能正确发送
+  return Array.from(new TextEncoder().encode(text))
+    .map(b => b.toString(16).padStart(2, '0'))
     .join('');
 }
 

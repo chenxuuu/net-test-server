@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue';
 import { useWebSocket } from './composables/useWebSocket';
 import { formatHex, hexToText, isValidHex, formatBytes, formatTime, copyToClipboard } from './utils';
+import { SERVER_IPV4, SERVER_IPV6 } from './config';
 
 // WebSocket连接
 const {
@@ -12,16 +13,13 @@ const {
   messages,
   stats,
   connect,
+  disconnect,
   createPort,
   sendData,
   disconnectClient,
   clearMessages,
   selectClient,
 } = useWebSocket();
-
-// IP地址配置
-const ipv4 = ref('152.70.80.204');
-const ipv6 = ref('2603:c023:1:5fcc:c028:8ed:49a7:6e08');
 
 // 发送表单
 const sendInput = ref('');
@@ -124,6 +122,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   clearInterval(clockInterval);
+  disconnect();
 });
 </script>
 
@@ -177,17 +176,17 @@ onUnmounted(() => {
                   <div class="port-number copyable" @click="copyText(String(port))" title="点击复制端口号">{{ port }}</div>
                 </div>
                 <div class="port-addresses">
-                  <div class="port-address" @click="copyText(ipv4)" title="点击复制">
+                  <div class="port-address" @click="copyText(SERVER_IPV4)" title="点击复制">
                     <span class="addr-label">IPv4</span>
-                    <span class="addr-value">{{ ipv4 }}</span>
+                    <span class="addr-value">{{ SERVER_IPV4 }}</span>
                     <svg class="copy-icon" viewBox="0 0 24 24" fill="none">
                       <rect x="9" y="9" width="13" height="13" rx="2" stroke="currentColor" stroke-width="2"/>
                       <path d="M5 15H4C2.89543 15 2 14.1046 2 13V4C2 2.89543 2.89543 2 4 2H13C14.1046 2 15 2.89543 15 4V5" stroke="currentColor" stroke-width="2"/>
                     </svg>
                   </div>
-                  <div class="port-address" @click="copyText(ipv6)" title="点击复制">
+                  <div class="port-address" @click="copyText(SERVER_IPV6)" title="点击复制">
                     <span class="addr-label">IPv6</span>
-                    <span class="addr-value">{{ ipv6 }}</span>
+                    <span class="addr-value">{{ SERVER_IPV6 }}</span>
                     <svg class="copy-icon" viewBox="0 0 24 24" fill="none">
                       <rect x="9" y="9" width="13" height="13" rx="2" stroke="currentColor" stroke-width="2"/>
                       <path d="M5 15H4C2.89543 15 2 14.1046 2 13V4C2 2.89543 2.89543 2 4 2H13C14.1046 2 15 2.89543 15 4V5" stroke="currentColor" stroke-width="2"/>
@@ -314,14 +313,6 @@ onUnmounted(() => {
                   </div>
                   <div v-else class="message-content">
                     {{ hexToText(msg.data) }}
-                  </div>
-                  <!-- 折叠的另一种显示 -->
-                  <div 
-                    class="message-text-preview" 
-                    :class="{ collapsed: true }" 
-                    style="display: none;"
-                  >
-                    {{ displayMode === 'hex' ? 'ASCII 码: ' + hexToText(msg.data) : '十六进制: ' + formatHex(msg.data) }}
                   </div>
                 </template>
                 <template v-else>

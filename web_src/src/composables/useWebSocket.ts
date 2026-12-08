@@ -1,6 +1,12 @@
 import { ref, reactive, readonly } from 'vue';
 import type { Client, MessageEntry, WsMessage } from '../types';
 import { generateId, textToHex } from '../utils';
+import {
+  HEARTBEAT_INTERVAL,
+  MAX_RECONNECT_ATTEMPTS,
+  RECONNECT_DELAY,
+  WS_PATH,
+} from '../config';
 
 export function useWebSocket() {
   const ws = ref<WebSocket | null>(null);
@@ -9,7 +15,7 @@ export function useWebSocket() {
   const clients = reactive<Map<string, Client>>(new Map());
   const selectedClient = ref<string | null>(null);
   const messages = ref<MessageEntry[]>([]);
-  
+
   const stats = reactive({
     messageCount: 0,
     rxBytes: 0,
@@ -17,142 +23,194 @@ export function useWebSocket() {
   });
 
   let reconnectAttempts = 0;
-  const maxReconnectAttempts = 5;
-  const reconnectDelay = 2000;
   let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let manuallyClosed = false;
+
+  function clearHeartbeat() {
+    if (heartbeatTimer !== null) {
+      clearInterval(heartbeatTimer);
+      heartbeatTimer = null;
+    }
+  }
+
+  function clearReconnect() {
+    if (reconnectTimer !== null) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+  }
 
   function connect() {
+    manuallyClosed = false;
+    clearReconnect();
+
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${protocol}//${window.location.host}/ws/netlab`;
-    
-    ws.value = new WebSocket(wsUrl);
-    
-    ws.value.onopen = () => {
+    const socket = new WebSocket(`${protocol}//${window.location.host}${WS_PATH}`);
+    ws.value = socket;
+
+    socket.onopen = () => {
+      if (ws.value !== socket) return;
       reconnectAttempts = 0;
       connected.value = true;
       addSystemMessage('已连接到服务器');
+
+      clearHeartbeat();
       heartbeatTimer = setInterval(() => {
-        if (ws.value && ws.value.readyState === WebSocket.OPEN) {
-          ws.value.send('{}');
+        if (socket.readyState === WebSocket.OPEN) {
+          socket.send('{}');
         }
-      }, 30000);
+      }, HEARTBEAT_INTERVAL);
     };
-    
-    ws.value.onclose = () => {
+
+    socket.onclose = () => {
+      if (ws.value !== socket) return;
       connected.value = false;
-      if (heartbeatTimer !== null) {
-        clearInterval(heartbeatTimer);
-        heartbeatTimer = null;
-      }
+      clearHeartbeat();
       handleDisconnect();
     };
-    
-    ws.value.onerror = (error) => {
-      console.error('WebSocket error:', error);
+
+    socket.onerror = () => {
+      if (ws.value !== socket) return;
+      console.error('WebSocket error');
       addErrorMessage('连接发生错误');
     };
-    
-    ws.value.onmessage = (event) => {
+
+    socket.onmessage = (event) => {
+      if (ws.value !== socket) return;
       handleMessage(event.data);
     };
+  }
+
+  function disconnect() {
+    manuallyClosed = true;
+    clearHeartbeat();
+    clearReconnect();
+
+    const socket = ws.value;
+    ws.value = null;
+    if (socket && socket.readyState <= WebSocket.OPEN) {
+      socket.close();
+    }
+
+    connected.value = false;
+    port.value = null;
+    clients.clear();
+    selectedClient.value = null;
   }
 
   function handleDisconnect() {
     port.value = null;
     clients.clear();
-    
-    if (reconnectAttempts < maxReconnectAttempts) {
-      reconnectAttempts++;
-      addSystemMessage(`连接断开，${reconnectDelay / 1000}秒后尝试重连 (${reconnectAttempts}/${maxReconnectAttempts})`);
-      setTimeout(connect, reconnectDelay);
-    } else {
+    selectedClient.value = null;
+
+    if (manuallyClosed) return;
+
+    if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
       addErrorMessage('无法连接到服务器，请刷新页面重试');
+      return;
     }
+
+    reconnectAttempts++;
+    addSystemMessage(
+      `连接断开，${RECONNECT_DELAY / 1000}秒后尝试重连 (${reconnectAttempts}/${MAX_RECONNECT_ATTEMPTS})`,
+    );
+    reconnectTimer = setTimeout(connect, RECONNECT_DELAY);
   }
 
-  function handleMessage(data: string) {
+  function handleMessage(raw: string) {
+    let msg: WsMessage;
     try {
-      const msg = JSON.parse(data) as WsMessage;
-      
-      switch (msg.action) {
-        case 'port':
-          port.value = msg.port;
-          addSystemMessage(`TCP端口 ${msg.port} 已创建，等待设备连接...`);
-          break;
-          
-        case 'connected':
-          clients.set(msg.client, {
-            id: msg.client,
-            addr: msg.addr,
-            connectedAt: new Date(),
-          });
-          addSystemMessage(`设备 [${msg.client}] 已连接 (${msg.addr})`);
-          break;
-          
-        case 'closed':
-          clients.delete(msg.client);
-          if (selectedClient.value === msg.client) {
-            selectedClient.value = null;
-          }
-          addSystemMessage(`设备 [${msg.client}] 已断开连接`);
-          break;
-          
-        case 'data':
-          const byteCount = msg.hex ? msg.data.length / 2 : msg.data.length;
-          stats.rxBytes += byteCount;
-          addDataMessage(msg.client, msg.data, 'incoming', msg.hex);
-          break;
-          
-        case 'error':
-          addErrorMessage(msg.msg);
-          break;
+      msg = JSON.parse(raw) as WsMessage;
+    } catch (error) {
+      console.error('Failed to parse message:', error);
+      return;
+    }
+
+    switch (msg.action) {
+      case 'port':
+        port.value = msg.port;
+        addSystemMessage(`TCP端口 ${msg.port} 已创建，等待设备连接...`);
+        break;
+
+      case 'connected':
+        clients.set(msg.client, {
+          id: msg.client,
+          addr: msg.addr,
+          connectedAt: new Date(),
+        });
+        addSystemMessage(`设备 [${msg.client}] 已连接 (${msg.addr})`);
+        break;
+
+      case 'closed':
+        clients.delete(msg.client);
+        if (selectedClient.value === msg.client) {
+          selectedClient.value = null;
+        }
+        addSystemMessage(`设备 [${msg.client}] 已断开连接`);
+        break;
+
+      case 'data': {
+        const byteCount = msg.hex ? msg.data.length / 2 : msg.data.length;
+        stats.rxBytes += byteCount;
+        addDataMessage(msg.client, msg.data, 'incoming', msg.hex);
+        break;
       }
-    } catch (e) {
-      console.error('Failed to parse message:', e);
+
+      case 'error':
+        addErrorMessage(msg.msg);
+        break;
     }
   }
 
   function createPort() {
-    if (!ws.value || ws.value.readyState !== WebSocket.OPEN) {
+    const socket = ws.value;
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
       addErrorMessage('未连接到服务器');
       return;
     }
-    
-    ws.value.send(JSON.stringify({
-      action: 'newp',
-      type: 'tcp',
-    }));
+    if (port.value !== null) {
+      addErrorMessage(`TCP端口 ${port.value} 已存在`);
+      return;
+    }
+
+    socket.send(JSON.stringify({ action: 'newp', type: 'tcp' }));
   }
 
   function sendData(clientId: string, data: string, isHex: boolean) {
-    if (!ws.value || ws.value.readyState !== WebSocket.OPEN) {
+    const socket = ws.value;
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
       addErrorMessage('未连接到服务器');
       return false;
     }
-    
+
     const hexData = isHex ? data.toLowerCase() : textToHex(data);
-    
-    ws.value.send(JSON.stringify({
-      action: 'sendc',
-      client: clientId,
-      data: hexData,
-      hex: true,
-    }));
-    
-    const byteCount = hexData.length / 2;
-    stats.txBytes += byteCount;
+
+    socket.send(
+      JSON.stringify({
+        action: 'sendc',
+        client: clientId,
+        data: hexData,
+        hex: true,
+      }),
+    );
+
+    stats.txBytes += hexData.length / 2;
     addDataMessage(clientId, hexData, 'outgoing', true);
-    
+
     return true;
   }
 
   function disconnectClient(clientId: string) {
-    if (!ws.value || ws.value.readyState !== WebSocket.OPEN) return;
-    
-    ws.value.send(JSON.stringify({
-      action: 'closec',
-      client: clientId,
-    }));
+    const socket = ws.value;
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+
+    socket.send(
+      JSON.stringify({
+        action: 'closec',
+        client: clientId,
+      }),
+    );
   }
 
   function addSystemMessage(text: string) {
@@ -165,7 +223,12 @@ export function useWebSocket() {
     });
   }
 
-  function addDataMessage(clientId: string, data: string, type: 'incoming' | 'outgoing', hex: boolean) {
+  function addDataMessage(
+    clientId: string,
+    data: string,
+    type: 'incoming' | 'outgoing',
+    hex: boolean,
+  ) {
     stats.messageCount++;
     messages.value.push({
       id: generateId(),
@@ -203,9 +266,10 @@ export function useWebSocket() {
     selectedClient: readonly(selectedClient),
     messages: readonly(messages),
     stats: readonly(stats),
-    
+
     // Actions
     connect,
+    disconnect,
     createPort,
     sendData,
     disconnectClient,

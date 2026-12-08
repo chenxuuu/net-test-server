@@ -1,0 +1,67 @@
+use std::{net::IpAddr, ops::RangeInclusive};
+
+/// 默认监听地址。IPv6 通配地址在 Linux 上同时接受 IPv4 连接。
+pub const BIND_ADDRESS: &str = "::";
+/// 默认 HTTP / WebSocket 服务端口
+pub const DEFAULT_HTTP_PORT: u16 = 10240;
+/// 未通过命令行参数指定时，使用的静态资源目录
+pub const DEFAULT_STATIC_DIR: &str = "web";
+/// 分配给每个浏览器会话的临时 TCP 端口范围（含两端）
+pub const TCP_PORT_RANGE: RangeInclusive<u16> = 50000..=60000;
+/// 单个 TCP 连接的读缓冲大小
+pub const TCP_READ_BUFFER: usize = 4096;
+/// WebSocket 事件队列容量。队列满时反向阻塞 TCP 读取，形成背压。
+pub const EVENT_CHANNEL_CAPACITY: usize = 256;
+/// 单个 TCP 客户端下行数据的缓冲队列容量
+pub const CLIENT_CHANNEL_CAPACITY: usize = 64;
+
+fn env_ip(name: &str) -> Option<IpAddr> {
+    std::env::var(name).ok().map(|value| {
+        value
+            .parse()
+            .unwrap_or_else(|_| panic!("{name} 必须是合法的 IP 地址，当前值: {value}"))
+    })
+}
+
+fn default_ip() -> IpAddr {
+    BIND_ADDRESS
+        .parse()
+        .expect("BIND_ADDRESS 必须是合法的 IP 地址")
+}
+
+/// HTTP / WebSocket 的监听地址，可用 `HTTP_BIND` 环境变量覆盖。
+///
+/// 部署时通常指向回环（如 `127.0.0.1`），由反向代理对外提供服务。
+pub fn http_bind_address() -> IpAddr {
+    env_ip("HTTP_BIND").unwrap_or_else(default_ip)
+}
+
+/// HTTP / WebSocket 的监听端口，可用 `HTTP_PORT` 环境变量覆盖。
+pub fn http_port() -> u16 {
+    match std::env::var("HTTP_PORT") {
+        Ok(value) => value
+            .parse()
+            .unwrap_or_else(|_| panic!("HTTP_PORT 必须是合法端口，当前值: {value}")),
+        Err(_) => DEFAULT_HTTP_PORT,
+    }
+}
+
+/// 临时 TCP 端口的监听地址，可用 `TCP_BIND` 环境变量覆盖。
+///
+/// 设备需要直接连接这些端口，默认监听所有地址。Windows 本地调试仅需 IPv4
+/// 时可把 `BIND_ADDRESS` 或 `TCP_BIND` 改为 `0.0.0.0`。
+pub fn tcp_bind_address() -> IpAddr {
+    env_ip("TCP_BIND").unwrap_or_else(default_ip)
+}
+
+/// 静态资源目录，取自第一个命令行参数，默认 web/，并补齐末尾分隔符
+pub fn static_dir() -> String {
+    let dir = std::env::args()
+        .nth(1)
+        .unwrap_or_else(|| DEFAULT_STATIC_DIR.to_string());
+    if dir.ends_with('/') || dir.ends_with('\\') {
+        dir
+    } else {
+        format!("{dir}/")
+    }
+}
