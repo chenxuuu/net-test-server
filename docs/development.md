@@ -39,6 +39,8 @@ npm run build    # vue-tsc -b && vite build，输出到 ../web
 | `DEFAULT_STATIC_DIR` | `"web"` | 未传命令行参数时的静态目录 |
 | `TCP_PORT_RANGE` | `50000..=60000` | 分配给浏览器会话的临时 TCP 端口范围 |
 | `TCP_READ_BUFFER` | `4096` | 单个 TCP 连接的读缓冲大小 |
+| `UDP_READ_BUFFER` | `65535` | 单个 UDP 数据报的读缓冲大小 |
+| `MAX_UDP_PEERS` | `64` | 单个会话最多跟踪的 UDP 对端数量 |
 | `EVENT_CHANNEL_CAPACITY` | `256` | 发往浏览器的有界事件队列容量 |
 | `CLIENT_CHANNEL_CAPACITY` | `64` | 单个 TCP 客户端下行数据队列容量 |
 
@@ -49,6 +51,7 @@ npm run build    # vue-tsc -b && vite build，输出到 ../web
 | `HTTP_BIND` | HTTP / WebSocket 监听地址，默认取 `BIND_ADDRESS`；生产部署通常设为 `127.0.0.1` |
 | `HTTP_PORT` | HTTP / WebSocket 端口，默认 `DEFAULT_HTTP_PORT` |
 | `TCP_BIND` | 临时 TCP 端口的监听地址，默认取 `BIND_ADDRESS`；设备直连这些端口，必须公网可达 |
+| `UDP_BIND` | 临时 UDP 端口的监听地址，默认取 `TCP_BIND` / `BIND_ADDRESS` |
 
 HTTP 相关变量由 `src/main.rs` 读取，`TCP_BIND` 在每次创建临时监听端口时由 `src/tcp.rs` 读取。
 
@@ -92,7 +95,7 @@ Restart=always
 
 - `systemctl enable --now net-test-server` 实现开机自启。
 - HTTP/WebSocket 只监听 `127.0.0.1:23380`，由 nginx 反向代理对外提供服务。
-- 设备使用的临时 TCP 端口（50000–60000）必须由防火墙放行；1Panel 等面板默认会丢弃未放行端口。
+- 设备使用的临时端口（50000–60000）的 TCP 与 UDP 都必须由防火墙放行；1Panel 等面板默认会丢弃未放行端口。
 - 日志：`journalctl -u net-test-server -f`。
 
 ## 调试

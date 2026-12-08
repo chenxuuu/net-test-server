@@ -1,6 +1,6 @@
 # net-test-server
 
-在线 TCP 调试服务，功能对标 [netlab.luatos.com](https://netlab.luatos.com/)。浏览器通过 WebSocket 控制，服务端为每个页面会话分配一个临时 TCP 端口；设备连接到该端口后，即可在浏览器里收发数据，IPv4 / IPv6 均可访问。
+在线 TCP / UDP 调试服务，功能对标 [netlab.luatos.com](https://netlab.luatos.com/)。浏览器通过 WebSocket 控制，服务端为每个页面会话分配一个临时端口；设备通过 TCP 连接或 UDP 报文接入后，即可在浏览器里收发数据，IPv4 / IPv6 均可访问。
 
 ## 快速开始
 
@@ -32,7 +32,7 @@ RUST_LOG=info cargo run
 当前生产环境部署在 `/opt/net-test-server`，systemd 单元为 `net-test-server.service`，已设置开机自启。
 
 - HTTP/WebSocket 只监听 `127.0.0.1:23380`，由 nginx 反向代理对外提供服务
-- 设备使用的临时端口 `50000-60000/tcp` 需要在防火墙中放行
+- 设备使用的临时端口 `50000-60000` 的 TCP 与 UDP 需要在防火墙中放行
 - 查看日志：`journalctl -u net-test-server -f`
 - 部署细节见 [docs/development.md](docs/development.md)
 

@@ -1,5 +1,5 @@
 import { ref, reactive, readonly } from 'vue';
-import type { Client, MessageEntry, WsMessage } from '../types';
+import type { Client, MessageEntry, PortType, WsMessage } from '../types';
 import { generateId, textToHex } from '../utils';
 import {
   HEARTBEAT_INTERVAL,
@@ -12,6 +12,7 @@ export function useWebSocket() {
   const ws = ref<WebSocket | null>(null);
   const connected = ref(false);
   const port = ref<number | null>(null);
+  const portType = ref<PortType | null>(null);
   const clients = reactive<Map<string, Client>>(new Map());
   const selectedClient = ref<string | null>(null);
   const messages = ref<MessageEntry[]>([]);
@@ -95,12 +96,14 @@ export function useWebSocket() {
 
     connected.value = false;
     port.value = null;
+    portType.value = null;
     clients.clear();
     selectedClient.value = null;
   }
 
   function handleDisconnect() {
     port.value = null;
+    portType.value = null;
     clients.clear();
     selectedClient.value = null;
 
@@ -130,7 +133,16 @@ export function useWebSocket() {
     switch (msg.action) {
       case 'port':
         port.value = msg.port;
-        addSystemMessage(`TCP端口 ${msg.port} 已创建，等待设备连接...`);
+        portType.value = msg.type;
+        addSystemMessage(`${msg.type.toUpperCase()}端口 ${msg.port} 已创建，等待设备连接...`);
+        break;
+
+      case 'port_closed':
+        port.value = null;
+        portType.value = null;
+        clients.clear();
+        selectedClient.value = null;
+        addSystemMessage(`端口 ${msg.port} 已关闭`);
         break;
 
       case 'connected':
@@ -142,13 +154,16 @@ export function useWebSocket() {
         addSystemMessage(`设备 [${msg.client}] 已连接 (${msg.addr})`);
         break;
 
-      case 'closed':
-        clients.delete(msg.client);
+      case 'closed': {
+        const existed = clients.delete(msg.client);
         if (selectedClient.value === msg.client) {
           selectedClient.value = null;
         }
-        addSystemMessage(`设备 [${msg.client}] 已断开连接`);
+        if (existed) {
+          addSystemMessage(`设备 [${msg.client}] 已断开连接`);
+        }
         break;
+      }
 
       case 'data': {
         const byteCount = msg.hex ? msg.data.length / 2 : msg.data.length;
@@ -163,18 +178,31 @@ export function useWebSocket() {
     }
   }
 
-  function createPort() {
+  function createPort(type: PortType) {
     const socket = ws.value;
     if (!socket || socket.readyState !== WebSocket.OPEN) {
       addErrorMessage('未连接到服务器');
       return;
     }
     if (port.value !== null) {
-      addErrorMessage(`TCP端口 ${port.value} 已存在`);
+      addErrorMessage(`${portType.value?.toUpperCase() ?? type.toUpperCase()}端口 ${port.value} 已存在`);
       return;
     }
 
-    socket.send(JSON.stringify({ action: 'newp', type: 'tcp' }));
+    socket.send(JSON.stringify({ action: 'newp', type }));
+  }
+
+  function closePort() {
+    const socket = ws.value;
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      addErrorMessage('未连接到服务器');
+      return;
+    }
+    if (port.value === null) {
+      return;
+    }
+
+    socket.send(JSON.stringify({ action: 'closep' }));
   }
 
   function sendData(clientId: string, data: string, isHex: boolean) {
@@ -262,6 +290,7 @@ export function useWebSocket() {
     // State
     connected: readonly(connected),
     port: readonly(port),
+    portType: readonly(portType),
     clients: readonly(clients),
     selectedClient: readonly(selectedClient),
     messages: readonly(messages),
@@ -271,6 +300,7 @@ export function useWebSocket() {
     connect,
     disconnect,
     createPort,
+    closePort,
     sendData,
     disconnectClient,
     clearMessages,

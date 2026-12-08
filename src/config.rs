@@ -10,6 +10,10 @@ pub const DEFAULT_STATIC_DIR: &str = "web";
 pub const TCP_PORT_RANGE: RangeInclusive<u16> = 50000..=60000;
 /// 单个 TCP 连接的读缓冲大小
 pub const TCP_READ_BUFFER: usize = 4096;
+/// 单个 UDP 数据报的读缓冲大小（UDP 最大负载为 65507）
+pub const UDP_READ_BUFFER: usize = 65535;
+/// 单个会话内最多跟踪的 UDP 对端数量，避免伪造来源耗尽内存
+pub const MAX_UDP_PEERS: usize = 64;
 /// WebSocket 事件队列容量。队列满时反向阻塞 TCP 读取，形成背压。
 pub const EVENT_CHANNEL_CAPACITY: usize = 256;
 /// 单个 TCP 客户端下行数据的缓冲队列容量
@@ -52,6 +56,12 @@ pub fn http_port() -> u16 {
 /// 时可把 `BIND_ADDRESS` 或 `TCP_BIND` 改为 `0.0.0.0`。
 pub fn tcp_bind_address() -> IpAddr {
     env_ip("TCP_BIND").unwrap_or_else(default_ip)
+}
+
+/// 临时 UDP 端口的监听地址，可用 `UDP_BIND` 环境变量覆盖，
+/// 未设置时回退到 `TCP_BIND` 或 `BIND_ADDRESS`。
+pub fn udp_bind_address() -> IpAddr {
+    env_ip("UDP_BIND").unwrap_or_else(tcp_bind_address)
 }
 
 /// 静态资源目录，取自第一个命令行参数，默认 web/，并补齐末尾分隔符

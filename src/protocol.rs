@@ -6,6 +6,12 @@ use serde::{Deserialize, Serialize};
 pub enum ServerMessage {
     Port {
         port: u16,
+        #[serde(rename = "type")]
+        kind: String,
+    },
+    #[serde(rename = "port_closed")]
+    PortClosed {
+        port: u16,
     },
     Connected {
         client: String,
@@ -25,7 +31,20 @@ pub enum ServerMessage {
 }
 
 impl ServerMessage {
-    /// TCP 数据统一以十六进制下发
+    /// 端口创建成功，kind 为 tcp 或 udp
+    pub fn port(port: u16, kind: &str) -> Self {
+        Self::Port {
+            port,
+            kind: kind.to_string(),
+        }
+    }
+
+    /// 端口已关闭
+    pub fn port_closed(port: u16) -> Self {
+        Self::PortClosed { port }
+    }
+
+    /// TCP / UDP 数据统一以十六进制下发
     pub fn data(client: impl Into<String>, data: impl Into<String>) -> Self {
         Self::Data {
             client: client.into(),
@@ -42,7 +61,7 @@ impl ServerMessage {
 /// 浏览器请求创建 TCP 端口
 #[derive(Debug, Deserialize)]
 pub struct CreatePort {
-    /// 目前只支持 tcp，缺省时按 tcp 处理
+    /// tcp 或 udp，缺省时按 tcp 处理
     #[serde(default, rename = "type")]
     pub kind: Option<String>,
 }

@@ -1,13 +1,21 @@
 // WebSocket Message Types
+export type PortType = 'tcp' | 'udp';
+
 export interface WsPortCreated {
   action: 'port';
   port: number;
+  type: PortType;
 }
 
 export interface WsClientConnected {
   action: 'connected';
   client: string;
   addr: string;
+}
+
+export interface WsPortClosed {
+  action: 'port_closed';
+  port: number;
 }
 
 export interface WsClientDisconnected {
@@ -27,11 +35,12 @@ export interface WsError {
   msg: string;
 }
 
-export type WsMessage = 
-  | WsPortCreated 
-  | WsClientConnected 
-  | WsClientDisconnected 
-  | WsDataReceived 
+export type WsMessage =
+  | WsPortCreated
+  | WsPortClosed
+  | WsClientConnected
+  | WsClientDisconnected
+  | WsDataReceived
   | WsError;
 
 // Client state
@@ -55,6 +64,7 @@ export interface MessageEntry {
 export interface AppState {
   connected: boolean;
   port: number | null;
+  portType: PortType | null;
   clients: Map<string, Client>;
   selectedClient: string | null;
   messages: MessageEntry[];

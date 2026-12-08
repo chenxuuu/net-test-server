@@ -4,6 +4,7 @@ mod ports;
 mod protocol;
 mod session;
 mod tcp;
+mod udp;
 mod ws;
 
 use log::info;

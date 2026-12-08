@@ -3,19 +3,19 @@ use std::sync::Arc;
 use futures_util::{SinkExt, StreamExt};
 use log::{debug, info, warn};
 use serde_json::Value;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use warp::ws::{Message, WebSocket};
 
 use crate::{
     config, hex,
     ports::PortAllocator,
-    protocol::{CloseClient, CreatePort, SendData},
+    protocol::{CloseClient, CreatePort, SendData, ServerMessage},
     session::Session,
-    tcp,
+    tcp, udp,
 };
 
 /// 每个浏览器 WebSocket 连接对应一个独立会话：
-/// 一个事件转发任务 + 一个 TCP 监听端口 + 若干 TCP 客户端任务
+/// 一个事件转发任务 + 一个 TCP/UDP 监听端口 + 若干设备任务/对端
 pub async fn handle(websocket: WebSocket, ports: PortAllocator) {
     let (mut sink, mut stream) = websocket.split();
     let (events_tx, mut events_rx) = mpsc::channel(config::EVENT_CHANNEL_CAPACITY);
@@ -105,19 +105,22 @@ async fn handle_text(session: &Arc<Session>, ports: &PortAllocator, text: &str) 
             Ok(command) => session.close_client(&command.client).await,
             Err(_) => session.error("invalid closec command").await,
         },
+        "closep" => close_port(session).await,
         other => debug!("ignore unknown action: {other}"),
     }
 }
 
 async fn create_port(session: &Arc<Session>, ports: &PortAllocator, command: CreatePort) {
-    if let Some(kind) = command.kind.as_deref() {
-        if kind != "tcp" {
+    let kind = match command.kind.as_deref() {
+        None | Some("tcp") => "tcp",
+        Some("udp") => "udp",
+        Some(other) => {
             session
-                .error(format!("unsupported port type: {kind}"))
+                .error(format!("unsupported port type: {other}"))
                 .await;
             return;
         }
-    }
+    };
 
     if let Some(port) = session.port().await {
         session.error(format!("port {port} already created")).await;
@@ -129,13 +132,27 @@ async fn create_port(session: &Arc<Session>, ports: &PortAllocator, command: Cre
         return;
     };
 
+    let (close_tx, close_rx) = watch::channel(false);
     let port = lease.port();
-    if !session.claim_port(port).await {
+    if !session.claim_port(port, close_tx).await {
         // 租约随函数返回自动释放
         session.error("port already created").await;
         return;
     }
-    tokio::spawn(tcp::run_listener(session.clone(), lease));
+    if kind == "udp" {
+        tokio::spawn(udp::run_listener(session.clone(), lease, close_rx));
+    } else {
+        tokio::spawn(tcp::run_listener(session.clone(), lease, close_rx));
+    }
+}
+
+/// 关闭当前端口：先通知浏览器，再断开所有设备；监听任务退出后端口租约归还
+async fn close_port(session: &Arc<Session>) {
+    let Some(port) = session.close_port().await else {
+        return;
+    };
+    session.emit(ServerMessage::port_closed(port)).await;
+    session.close_all_clients().await;
 }
 
 async fn send_data(session: &Arc<Session>, command: SendData) {

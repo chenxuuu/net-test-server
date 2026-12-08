@@ -12,23 +12,27 @@ use tokio::{
 use crate::{config, hex, ports::PortLease, protocol::ServerMessage, session::Session};
 
 /// 占住租约并监听端口，直到会话关闭
-pub async fn run_listener(session: Arc<Session>, lease: PortLease) {
+pub async fn run_listener(
+    session: Arc<Session>,
+    lease: PortLease,
+    mut close_rx: watch::Receiver<bool>,
+) {
     let port = lease.port();
     let listener = match TcpListener::bind((config::tcp_bind_address(), port)).await {
         Ok(listener) => listener,
         Err(err) => {
-            session.release_port().await;
+            session.release_port(port).await;
             session
                 .error(format!("open port {port} failed: {err}"))
                 .await;
             return;
         }
     };
-    session.emit(ServerMessage::Port { port }).await;
+    session.emit(ServerMessage::port(port, "tcp")).await;
     info!("tcp port {port} listening");
 
     let mut shutdown = session.subscribe_shutdown();
-    if *shutdown.borrow() {
+    if *shutdown.borrow() || *close_rx.borrow() {
         return;
     }
 
@@ -44,6 +48,7 @@ pub async fn run_listener(session: Arc<Session>, lease: PortLease) {
                 }
             },
             _ = shutdown.changed() => break,
+            _ = close_rx.changed() => break,
         }
     }
     info!("tcp port {port} stopped");
@@ -51,7 +56,7 @@ pub async fn run_listener(session: Arc<Session>, lease: PortLease) {
 
 /// 处理单个 TCP 客户端：读方向推给浏览器，写方向消费浏览器下发的数据
 async fn run_client(session: Arc<Session>, socket: TcpStream, addr: String) {
-    let registration = session.register_client().await;
+    let registration = session.register_tcp_client().await;
     let id = registration.id;
     let data_rx = registration.data_rx;
     let close_tx = registration.close_tx;
