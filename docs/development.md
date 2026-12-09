@@ -69,49 +69,14 @@ HTTP 相关变量由 `src/main.rs` 读取，`TCP_BIND` 在每次创建临时监�
 | `HEARTBEAT_INTERVAL` | 心跳间隔，默认 30 秒，发送 `{}` |
 | `RECONNECT_DELAY` / `MAX_RECONNECT_ATTEMPTS` | 断线重连间隔与最大次数 |
 
-## 构建与部署
+## 构建
 
 - `web_src/vite.config.ts` 设置了 `base: './'`、`outDir: ../web`、`emptyOutDir: true`。
 - `web/` 是提交到仓库的构建产物，修改 `web_src/` 后必须重新执行 `npm run build`，否则线上仍是旧版本。
 - 生产环境前后端同源，前端用 `window.location.host` 拼接 `WS_PATH`。反向代理需要把 WebSocket 的 `Upgrade` / `Connection` 头透传，否则握手会失败。
 - 后端静态目录由第一个命令行参数决定，例如 `./net-test-server /var/www/net-test/web/`。
 
-### 生产部署示例
-
-当前部署目录为 `/opt/net-test-server`：
-
-```
-/opt/net-test-server/
-├── net-test-server
-└── web/
-```
-
-systemd 单元 `/etc/systemd/system/net-test-server.service` 的关键配置：
-
-```ini
-[Service]
-User=net-test
-WorkingDirectory=/opt/net-test-server
-Environment=HTTP_BIND=127.0.0.1
-Environment=HTTP_PORT=23380
-Environment=WSS_CERT=/opt/net-test-server/certs/fullchain.pem
-Environment=WSS_KEY=/opt/net-test-server/certs/privkey.pem
-ExecStart=/opt/net-test-server/net-test-server /opt/net-test-server/web/
-Restart=always
-```
-
-- `systemctl enable --now net-test-server` 实现开机自启。
-- HTTP/WebSocket 只监听 `127.0.0.1:23380`，由 nginx 反向代理对外提供服务。
-- 设备使用的临时端口（50000–60000）的 TCP 与 UDP 都必须由防火墙放行；1Panel 等面板默认会丢弃未放行端口。WSS 走 TCP，不需要额外放行其它端口。
-
-### WSS 证书更新
-
-生产环境把证书放在 `/home/ubuntu/wss_cert/fullchain.pem` 与 `privkey.pem`，部署时通过 `net-test-certs.path` 监听该目录：
-
-- 证书变化后触发 `net-test-certs.service`，同步到 `/opt/net-test-server/certs`（`root:net-test 640`），服务以 `net-test` 用户读取。
-- 服务在下次 WSS 握手时发现文件变化并自动重新加载，无需重启。
-- 更新证书后可用 `journalctl -u net-test-certs -n 20` 与 `journalctl -u net-test-server | grep 'wss certificate'` 确认。
-- 日志：`journalctl -u net-test-server -f`。
+部署相关的 systemd、nginx、WSS 证书、防火墙、升级与排查，见 [部署教程](deploy.md)。
 
 ## 调试
 
