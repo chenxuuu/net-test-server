@@ -3,6 +3,7 @@ import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue';
 import { useWebSocket } from './composables/useWebSocket';
 import { formatHex, hexToText, isValidHex, formatBytes, formatTime, copyToClipboard } from './utils';
 import { SERVER_IPV4, SERVER_IPV6, WSS_DOMAIN } from './config';
+import { locale, t, toggleLocale, applyDocumentLocale } from './i18n';
 
 // WebSocket连接
 const {
@@ -18,6 +19,7 @@ const {
   createPort,
   closePort,
   sendData,
+  sendBroadcast,
   disconnectClient,
   clearMessages,
   selectClient,
@@ -77,40 +79,44 @@ function confirmClosePort() {
   closePort();
 }
 
-// 当前时间
-const currentTime = ref(new Date().toLocaleTimeString('zh-CN'));
+// 当前时间，跟随界面语言
+function formatClock() {
+  return new Date().toLocaleTimeString(locale.value === 'zh' ? 'zh-CN' : 'en-US');
+}
+const currentTime = ref(formatClock());
 
 // 计算属性
 const clientArray = computed(() => Array.from(clients.values()));
 
-// 处理发送
+// 处理发送：未选择设备时广播给所有设备
 function handleSend() {
-  if (!selectedClient.value) {
-    showToast('warning', '请先选择目标设备');
+  if (clientArray.value.length === 0) {
+    showToast('warning', t('toast.noDevices'));
     return;
   }
-  
+
   const data = sendInput.value.trim();
   if (!data) {
-    showToast('warning', '请输入要发送的数据');
+    showToast('warning', t('toast.inputData'));
     return;
   }
-  
+
   const isHex = dataFormat.value === 'hex';
-  
+  let payload = data;
+
   if (isHex) {
     const cleanHex = data.replace(/\s/g, '');
     if (!isValidHex(cleanHex)) {
-      showToast('error', 'HEX格式错误');
+      showToast('error', t('toast.invalidHex'));
       return;
     }
-    if (sendData(selectedClient.value, cleanHex, true)) {
-      sendInput.value = '';
-    }
-  } else {
-    if (sendData(selectedClient.value, data, false)) {
-      sendInput.value = '';
-    }
+    payload = cleanHex;
+  }
+
+  const target = selectedClient.value;
+  const sent = target ? sendData(target, payload, isHex) : sendBroadcast(payload, isHex);
+  if (sent) {
+    sendInput.value = '';
   }
 }
 
@@ -123,7 +129,7 @@ function quickSend(hex: string) {
 // 复制到剪贴板
 async function copyText(text: string) {
   if (await copyToClipboard(text)) {
-    showToast('success', '已复制到剪贴板');
+    showToast('success', t('toast.copied'));
   }
 }
 
@@ -162,10 +168,15 @@ watch(messages, () => {
 // 时钟更新
 let clockInterval: number;
 onMounted(() => {
+  applyDocumentLocale();
   connect();
   clockInterval = window.setInterval(() => {
-    currentTime.value = new Date().toLocaleTimeString('zh-CN');
+    currentTime.value = formatClock();
   }, 1000);
+});
+
+watch(locale, () => {
+  currentTime.value = formatClock();
 });
 
 onUnmounted(() => {
@@ -186,12 +197,17 @@ onUnmounted(() => {
             <path d="M12 17V21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
             <circle cx="12" cy="10" r="3" stroke="currentColor" stroke-width="2"/>
           </svg>
-          <span class="logo-text">在线 TCP/UDP/TLS/WS 调试工具 支持 IPV6</span>
+          <span class="logo-text">{{ t('app.title') }}</span>
         </div>
         
-        <div class="status-indicator" :class="{ connected }">
-          <div class="status-led"></div>
-          <span class="status-text">{{ connected ? '在线' : '离线' }}</span>
+        <div class="header-actions">
+          <button class="lang-toggle" @click="toggleLocale" :title="t('lang.toggle')">
+            {{ locale === 'zh' ? 'EN' : '中文' }}
+          </button>
+          <div class="status-indicator" :class="{ connected }">
+            <div class="status-led"></div>
+            <span class="status-text">{{ connected ? t('app.online') : t('app.offline') }}</span>
+          </div>
         </div>
       </div>
     </header>
@@ -206,7 +222,7 @@ onUnmounted(() => {
               <svg class="icon" viewBox="0 0 24 24" fill="none">
                 <path d="M22 12H18L15 21L9 3L6 12H2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
               </svg>
-                控制面板
+                {{ t('panel.control') }}
             </h2>
           </div>
           
@@ -214,13 +230,13 @@ onUnmounted(() => {
             <!-- Port Module -->
             <div v-if="port" class="port-module">
               <div class="port-module-header">
-                <span class="port-module-title">{{ portLabel }} 端口</span>
+                <span class="port-module-title">{{ t('panel.portTitle', { type: portLabel }) }}</span>
                 <div class="port-module-status">
                   <div class="port-module-led"></div>
                   <button
                     class="btn btn-danger btn-sm"
                     @click="requestClosePort"
-                    title="关闭端口"
+                    :title="t('panel.closePort')"
                   >
                     <svg class="icon-sm" viewBox="0 0 24 24" fill="none">
                       <path d="M18 6L6 18M6 6L18 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
@@ -230,10 +246,10 @@ onUnmounted(() => {
               </div>
               <div class="port-module-body">
                 <div class="port-display">
-                  <div class="port-number copyable" @click="copyText(String(port))" title="点击复制端口号">{{ port }}</div>
+                  <div class="port-number copyable" @click="copyText(String(port))" :title="t('copy.port')">{{ port }}</div>
                 </div>
                 <div class="port-addresses">
-                  <div class="port-address" @click="copyText(SERVER_IPV4)" title="点击复制">
+                  <div class="port-address" @click="copyText(SERVER_IPV4)" :title="t('copy.text')">
                     <span class="addr-label">IPv4</span>
                     <span class="addr-value">{{ SERVER_IPV4 }}</span>
                     <svg class="copy-icon" viewBox="0 0 24 24" fill="none">
@@ -241,7 +257,7 @@ onUnmounted(() => {
                       <path d="M5 15H4C2.89543 15 2 14.1046 2 13V4C2 2.89543 2.89543 2 4 2H13C14.1046 2 15 2.89543 15 4V5" stroke="currentColor" stroke-width="2"/>
                     </svg>
                   </div>
-                  <div class="port-address" @click="copyText(SERVER_IPV6)" title="点击复制">
+                  <div class="port-address" @click="copyText(SERVER_IPV6)" :title="t('copy.text')">
                     <span class="addr-label">IPv6</span>
                     <span class="addr-value">{{ SERVER_IPV6 }}</span>
                     <svg class="copy-icon" viewBox="0 0 24 24" fill="none">
@@ -252,7 +268,7 @@ onUnmounted(() => {
                   <div
                     class="port-address ws-link"
                     @click="copyText(SERVER_IPV4 + ':' + port)"
-                    title="点击复制 IPv4:端口"
+                    :title="t('copy.ipPort4')"
                   >
                     <span class="addr-label">IPv4:PORT</span>
                     <span class="addr-value">{{ SERVER_IPV4 }}:{{ port }}</span>
@@ -264,7 +280,7 @@ onUnmounted(() => {
                   <div
                     class="port-address ws-link"
                     @click="copyText('[' + SERVER_IPV6 + ']:' + port)"
-                    title="点击复制 IPv6:端口"
+                    :title="t('copy.ipPort6')"
                   >
                     <span class="addr-label">IPv6:PORT</span>
                     <span class="addr-value">[{{ SERVER_IPV6 }}]:{{ port }}</span>
@@ -275,7 +291,7 @@ onUnmounted(() => {
                   </div>
                 </div>
                 <p v-if="portType === 'tls'" class="port-note">
-                  TLS 使用自签名证书，设备需关闭证书校验
+                  {{ t('panel.tlsNote') }}
                 </p>
                 <div v-if="deviceLinks.length" class="port-addresses ws-links">
                   <div
@@ -283,7 +299,7 @@ onUnmounted(() => {
                     :key="link.url"
                     class="port-address ws-link"
                     @click="copyText(link.url)"
-                    title="点击复制"
+                    :title="t('copy.text')"
                   >
                     <span class="addr-label">{{ link.label }}</span>
                     <span class="addr-value">{{ link.url }}</span>
@@ -310,7 +326,7 @@ onUnmounted(() => {
                   <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2"/>
                   <path d="M12 8V16M8 12H16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
                 </svg>
-                创建 TCP 端口
+                {{ t('panel.createTcp') }}
               </button>
               <button
                 class="btn btn-primary btn-block"
@@ -321,7 +337,7 @@ onUnmounted(() => {
                   <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2"/>
                   <path d="M12 8V16M8 12H16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
                 </svg>
-                创建 UDP 端口
+                {{ t('panel.createUdp') }}
               </button>
               <button
                 class="btn btn-primary btn-block"
@@ -332,7 +348,7 @@ onUnmounted(() => {
                   <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2"/>
                   <path d="M12 8V16M8 12H16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
                 </svg>
-                创建 TLS 端口
+                {{ t('panel.createTls') }}
               </button>
               <button
                 class="btn btn-primary btn-block"
@@ -343,7 +359,7 @@ onUnmounted(() => {
                   <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2"/>
                   <path d="M12 8V16M8 12H16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
                 </svg>
-                创建 WS 端口
+                {{ t('panel.createWs') }}
               </button>
               <button
                 class="btn btn-primary btn-block"
@@ -354,14 +370,14 @@ onUnmounted(() => {
                   <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2"/>
                   <path d="M12 8V16M8 12H16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
                 </svg>
-                创建 WSS 端口
+                {{ t('panel.createWss') }}
               </button>
             </div>
 
             <!-- Client List -->
             <div class="client-section">
               <div class="section-header">
-                <span class="section-title">{{ portType === 'udp' ? '已发现设备' : '已连接设备' }}</span>
+                <span class="section-title">{{ portType === 'udp' ? t('devices.discovered') : t('devices.connected') }}</span>
                 <span class="client-count">{{ clientArray.length }}</span>
               </div>
               
@@ -381,7 +397,7 @@ onUnmounted(() => {
                     <button 
                       class="btn btn-danger btn-sm" 
                       @click.stop="disconnectClient(client.id)"
-                      :title="portType === 'udp' ? '移除设备' : '断开连接'"
+                      :title="portType === 'udp' ? t('devices.remove') : t('devices.disconnect')"
                     >
                       <svg class="icon-sm" viewBox="0 0 24 24" fill="none">
                         <path d="M18 6L6 18M6 6L18 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
@@ -397,7 +413,7 @@ onUnmounted(() => {
                     <path d="M23 21V19C23 17.14 21.73 15.57 20 15.13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
                     <path d="M16 3.13C17.73 3.57 19 5.14 19 7C19 8.86 17.73 10.43 16 10.87" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
                   </svg>
-                  <p class="empty-text">暂无设备连接</p>
+                  <p class="empty-text">{{ t('devices.empty') }}</p>
                 </div>
               </div>
             </div>
@@ -413,7 +429,7 @@ onUnmounted(() => {
               <svg class="icon" viewBox="0 0 24 24" fill="none">
                 <path d="M21 15C21 15.53 20.79 16.04 20.41 16.41C20.04 16.79 19.53 17 19 17H7L3 21V5C3 4.47 3.21 3.96 3.59 3.59C3.96 3.21 4.47 3 5 3H19C19.53 3 20.04 3.21 20.41 3.59C20.79 3.96 21 4.47 21 5V15Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
               </svg>
-              日志信息
+              {{ t('log.title') }}
             </h2>
             <div style="display: flex; gap: 8px; align-items: center;">
               <!-- 显示模式切换 -->
@@ -429,7 +445,7 @@ onUnmounted(() => {
                   @click="displayMode = 'ascii'"
                 >ASCII</button>
               </div>
-              <button class="btn btn-ghost btn-sm" @click="clearMessages" title="清空日志">
+              <button class="btn btn-ghost btn-sm" @click="clearMessages" :title="t('log.clear')">
                 <svg class="icon-sm" viewBox="0 0 24 24" fill="none">
                   <path d="M3 6H21M19 6V20C19 21.1 18.1 22 17 22H7C5.9 22 5 21.1 5 20V6M8 6V4C8 2.9 8.9 2 10 2H14C15.1 2 16 2.9 16 4V6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
@@ -448,9 +464,9 @@ onUnmounted(() => {
                 <div class="message-header">
                   <div class="message-tag">
                     <span class="message-type">
-                      {{ msg.type === 'incoming' ? '接收' : msg.type === 'outgoing' ? '发送' : msg.type === 'system' ? '系统' : '错误' }}
+                      {{ msg.type === 'incoming' ? t('log.rx') : msg.type === 'outgoing' ? t('log.tx') : msg.type === 'system' ? t('log.system') : t('log.error') }}
                     </span>
-                    <span v-if="msg.clientId" class="message-client">[{{ msg.clientId }}]</span>
+                    <span v-if="msg.clientId" class="message-client">[{{ msg.clientId === 'ALL' ? t('send.broadcastTag') : msg.clientId }}]</span>
                   </div>
                   <span class="message-time">{{ formatTime(msg.timestamp) }}</span>
                 </div>
@@ -477,8 +493,8 @@ onUnmounted(() => {
                 <path d="M7 8L10 11L7 14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
                 <path d="M12 14H17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
               </svg>
-              <h3 class="welcome-title">TCP / UDP / TLS / WS 调试控制台</h3>
-              <p class="welcome-subtitle">选择 TCP 或 UDP 并创建端口开始调试</p>
+              <h3 class="welcome-title">{{ t('log.welcomeTitle') }}</h3>
+              <p class="welcome-subtitle">{{ t('log.welcomeSubtitle') }}</p>
             </div>
           </div>
         </div>
@@ -493,20 +509,20 @@ onUnmounted(() => {
                 <path d="M22 2L11 13" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
                 <path d="M22 2L15 22L11 13L2 9L22 2Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
               </svg>
-              发送
+              {{ t('send.title') }}
             </h2>
           </div>
           
           <div class="panel-content">
             <div class="send-form">
               <div class="form-group">
-                <label class="form-label">目标设备</label>
+                <label class="form-label">{{ t('send.target') }}</label>
                 <select 
                   class="form-select" 
                   :value="selectedClient || ''"
                   @change="selectClient(($event.target as HTMLSelectElement).value || null)"
                 >
-                  <option value="">-- 请选择 --</option>
+                  <option value="">{{ t('send.broadcastOption') }}</option>
                   <option 
                     v-for="client in clientArray" 
                     :key="client.id" 
@@ -518,21 +534,21 @@ onUnmounted(() => {
               </div>
               
               <div class="form-group">
-                <label class="form-label">数据格式</label>
+                <label class="form-label">{{ t('send.format') }}</label>
                 <div class="radio-group">
                   <label class="radio-item">
                     <input type="radio" v-model="dataFormat" value="hex">
-                    <span class="radio-label">十六进制</span>
+                    <span class="radio-label">{{ t('send.hex') }}</span>
                   </label>
                   <label class="radio-item">
                     <input type="radio" v-model="dataFormat" value="text">
-                    <span class="radio-label">文本</span>
+                    <span class="radio-label">{{ t('send.text') }}</span>
                   </label>
                 </div>
               </div>
               
               <div class="form-group">
-                <label class="form-label">数据</label>
+                <label class="form-label">{{ t('send.data') }}</label>
                 <textarea 
                   class="form-textarea" 
                   v-model="sendInput"
@@ -541,18 +557,18 @@ onUnmounted(() => {
                 ></textarea>
               </div>
               
-              <button class="btn btn-success btn-block" @click="handleSend" :disabled="!selectedClient">
+              <button class="btn btn-success btn-block" @click="handleSend" :disabled="!connected || clientArray.length === 0">
                 <svg class="icon" viewBox="0 0 24 24" fill="none">
                   <path d="M22 2L11 13" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
                   <path d="M22 2L15 22L11 13L2 9L22 2Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
-                发送
+                {{ t('send.button') }}
               </button>
             </div>
             
             <div class="quick-send">
               <div class="section-header">
-                <span class="section-title">快速发送</span>
+                <span class="section-title">{{ t('send.quick') }}</span>
               </div>
               <div class="quick-buttons">
                 <button class="btn btn-sm" @click="quickSend('48656c6c6f')">Hello</button>
@@ -578,20 +594,20 @@ onUnmounted(() => {
           {{ currentTime }}
         </div>
         <div class="footer-item">
-          by 晨旭 | 反馈问题: http://github.com/chenxuuu/net-test-server
+          {{ t('footer.author') }}
         </div>
         
         <div class="footer-stats">
           <span class="footer-item">
-            <span class="stat-label">消息:</span>
+            <span class="stat-label">{{ t('footer.messages') }}</span>
             <span class="stat-value">{{ stats.messageCount }}</span>
           </span>
           <span class="footer-item">
-            <span class="stat-label">接收:</span>
+            <span class="stat-label">{{ t('footer.rx') }}</span>
             <span class="stat-value">{{ formatBytes(stats.rxBytes) }}</span>
           </span>
           <span class="footer-item">
-            <span class="stat-label">发送:</span>
+            <span class="stat-label">{{ t('footer.tx') }}</span>
             <span class="stat-value">{{ formatBytes(stats.txBytes) }}</span>
           </span>
         </div>
@@ -631,13 +647,13 @@ onUnmounted(() => {
     <!-- Close Port Confirm -->
     <div v-if="showCloseConfirm" class="modal-overlay" @click.self="cancelClosePort">
       <div class="modal">
-        <h3 class="modal-title">关闭端口</h3>
+        <h3 class="modal-title">{{ t('modal.title') }}</h3>
         <p class="modal-text">
-          确定关闭 {{ portLabel }} 端口 {{ port }} 吗？关闭后已连接的设备会断开。
+          {{ t('modal.text', { type: portLabel, port: port ?? '' }) }}
         </p>
         <div class="modal-actions">
-          <button class="btn btn-ghost" @click="cancelClosePort">取消</button>
-          <button class="btn btn-danger" @click="confirmClosePort">确认关闭</button>
+          <button class="btn btn-ghost" @click="cancelClosePort">{{ t('modal.cancel') }}</button>
+          <button class="btn btn-danger" @click="confirmClosePort">{{ t('modal.confirm') }}</button>
         </div>
       </div>
     </div>

@@ -1,12 +1,16 @@
 import { ref, reactive, readonly } from 'vue';
 import type { Client, MessageEntry, PortType, WsMessage } from '../types';
 import { generateId, textToHex } from '../utils';
+import { t } from '../i18n';
 import {
   HEARTBEAT_INTERVAL,
   MAX_RECONNECT_ATTEMPTS,
   RECONNECT_DELAY,
   WS_PATH,
 } from '../config';
+
+/** 广播消息在日志中使用的伪 client id */
+const BROADCAST_ID = 'ALL';
 
 export function useWebSocket() {
   const ws = ref<WebSocket | null>(null);
@@ -54,7 +58,7 @@ export function useWebSocket() {
       if (ws.value !== socket) return;
       reconnectAttempts = 0;
       connected.value = true;
-      addSystemMessage('已连接到服务器');
+      addSystemMessage(t('ws.connected'));
 
       clearHeartbeat();
       heartbeatTimer = setInterval(() => {
@@ -74,7 +78,7 @@ export function useWebSocket() {
     socket.onerror = () => {
       if (ws.value !== socket) return;
       console.error('WebSocket error');
-      addErrorMessage('连接发生错误');
+      addErrorMessage(t('ws.connectError'));
     };
 
     socket.onmessage = (event) => {
@@ -110,13 +114,17 @@ export function useWebSocket() {
     if (manuallyClosed) return;
 
     if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
-      addErrorMessage('无法连接到服务器，请刷新页面重试');
+      addErrorMessage(t('ws.reconnectFailed'));
       return;
     }
 
     reconnectAttempts++;
     addSystemMessage(
-      `连接断开，${RECONNECT_DELAY / 1000}秒后尝试重连 (${reconnectAttempts}/${MAX_RECONNECT_ATTEMPTS})`,
+      t('ws.reconnecting', {
+        delay: RECONNECT_DELAY / 1000,
+        attempt: reconnectAttempts,
+        max: MAX_RECONNECT_ATTEMPTS,
+      }),
     );
     reconnectTimer = setTimeout(connect, RECONNECT_DELAY);
   }
@@ -134,7 +142,7 @@ export function useWebSocket() {
       case 'port':
         port.value = msg.port;
         portType.value = msg.type;
-        addSystemMessage(`${msg.type.toUpperCase()}端口 ${msg.port} 已创建，等待设备连接...`);
+        addSystemMessage(t('ws.portCreated', { type: msg.type.toUpperCase(), port: msg.port }));
         break;
 
       case 'port_closed':
@@ -142,7 +150,7 @@ export function useWebSocket() {
         portType.value = null;
         clients.clear();
         selectedClient.value = null;
-        addSystemMessage(`端口 ${msg.port} 已关闭`);
+        addSystemMessage(t('ws.portClosed', { port: msg.port }));
         break;
 
       case 'connected':
@@ -151,7 +159,7 @@ export function useWebSocket() {
           addr: msg.addr,
           connectedAt: new Date(),
         });
-        addSystemMessage(`设备 [${msg.client}] 已连接 (${msg.addr})`);
+        addSystemMessage(t('ws.deviceConnected', { client: msg.client, addr: msg.addr }));
         break;
 
       case 'closed': {
@@ -160,7 +168,7 @@ export function useWebSocket() {
           selectedClient.value = null;
         }
         if (existed) {
-          addSystemMessage(`设备 [${msg.client}] 已断开连接`);
+          addSystemMessage(t('ws.deviceDisconnected', { client: msg.client }));
         }
         break;
       }
@@ -181,11 +189,16 @@ export function useWebSocket() {
   function createPort(type: PortType) {
     const socket = ws.value;
     if (!socket || socket.readyState !== WebSocket.OPEN) {
-      addErrorMessage('未连接到服务器');
+      addErrorMessage(t('ws.notConnected'));
       return;
     }
     if (port.value !== null) {
-      addErrorMessage(`${portType.value?.toUpperCase() ?? type.toUpperCase()}端口 ${port.value} 已存在`);
+      addErrorMessage(
+        t('ws.portExists', {
+          type: portType.value?.toUpperCase() ?? type.toUpperCase(),
+          port: port.value,
+        }),
+      );
       return;
     }
 
@@ -195,7 +208,7 @@ export function useWebSocket() {
   function closePort() {
     const socket = ws.value;
     if (!socket || socket.readyState !== WebSocket.OPEN) {
-      addErrorMessage('未连接到服务器');
+      addErrorMessage(t('ws.notConnected'));
       return;
     }
     if (port.value === null) {
@@ -205,14 +218,18 @@ export function useWebSocket() {
     socket.send(JSON.stringify({ action: 'closep' }));
   }
 
+  function encodePayload(data: string, isHex: boolean): string {
+    return isHex ? data.toLowerCase() : textToHex(data);
+  }
+
   function sendData(clientId: string, data: string, isHex: boolean) {
     const socket = ws.value;
     if (!socket || socket.readyState !== WebSocket.OPEN) {
-      addErrorMessage('未连接到服务器');
+      addErrorMessage(t('ws.notConnected'));
       return false;
     }
 
-    const hexData = isHex ? data.toLowerCase() : textToHex(data);
+    const hexData = encodePayload(data, isHex);
 
     socket.send(
       JSON.stringify({
@@ -225,6 +242,37 @@ export function useWebSocket() {
 
     stats.txBytes += hexData.length / 2;
     addDataMessage(clientId, hexData, 'outgoing', true);
+
+    return true;
+  }
+
+  /** 广播发送给当前所有设备，返回是否至少发送给了一个设备 */
+  function sendBroadcast(data: string, isHex: boolean) {
+    const socket = ws.value;
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      addErrorMessage(t('ws.notConnected'));
+      return false;
+    }
+
+    const targets = Array.from(clients.keys());
+    if (targets.length === 0) {
+      return false;
+    }
+
+    const hexData = encodePayload(data, isHex);
+    for (const clientId of targets) {
+      socket.send(
+        JSON.stringify({
+          action: 'sendc',
+          client: clientId,
+          data: hexData,
+          hex: true,
+        }),
+      );
+    }
+
+    stats.txBytes += (hexData.length / 2) * targets.length;
+    addDataMessage(BROADCAST_ID, hexData, 'outgoing', true);
 
     return true;
   }
@@ -302,6 +350,7 @@ export function useWebSocket() {
     createPort,
     closePort,
     sendData,
+    sendBroadcast,
     disconnectClient,
     clearMessages,
     selectClient,
