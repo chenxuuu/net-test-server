@@ -1,6 +1,6 @@
 # net-test-server
 
-在线 TCP / UDP / TLS / WebSocket（含 WSS）调试服务，功能对标 [netlab.luatos.com](https://netlab.luatos.com/)。浏览器通过 WebSocket 控制，服务端为每个页面会话分配一个临时端口；设备通过 TCP、TLS、WebSocket / WSS 连接或 UDP 报文接入后，即可在浏览器里收发数据，IPv4 / IPv6 均可访问。
+免费在线服务端测试服务，功能对标 [netlab.luatos.com](https://netlab.luatos.com/)。浏览器打开页面即可为当前会话获得一个临时公网端口（TCP / UDP / TLS / WS / WSS），设备连上后即可在浏览器里收发数据，IPv4 / IPv6 均可访问。
 
 ## 快速开始
 
@@ -12,7 +12,7 @@ cd web_src && npm install && npm run build && cd ..
 RUST_LOG=info cargo run
 ```
 
-浏览器打开 `http://localhost:10240/`，点击“创建 TCP 端口”即可开始调试。
+浏览器打开 `http://localhost:10240/`，选择协议并创建端口，即可得到一个公网测试地址。
 
 ## 文档
 

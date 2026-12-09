@@ -6,8 +6,8 @@ const STORAGE_KEY = 'net-test-locale';
 
 const MESSAGES: Record<Locale, Record<string, string>> = {
   zh: {
-    'app.title': '在线 TCP/UDP/TLS/WS 调试工具 支持 IPV6',
-    'app.documentTitle': 'TCP/UDP/TLS/WS 调试控制台 | 工业调试终端',
+    'app.title': '免费在线服务端测试 · TCP/UDP/TLS/WS · IPv6',
+    'app.documentTitle': '免费在线服务端测试 | TCP/UDP/TLS/WS',
     'app.online': '在线',
     'app.offline': '离线',
     'lang.toggle': '切换语言 / Switch language',
@@ -39,8 +39,8 @@ const MESSAGES: Record<Locale, Record<string, string>> = {
     'log.tx': '发送',
     'log.system': '系统',
     'log.error': '错误',
-    'log.welcomeTitle': 'TCP / UDP / TLS / WS 调试控制台',
-    'log.welcomeSubtitle': '选择协议并创建端口开始调试',
+    'log.welcomeTitle': 'TCP / UDP / TLS / WS 服务端测试',
+    'log.welcomeSubtitle': '创建端口获取公网地址，让设备连上来',
 
     'send.title': '发送',
     'send.target': '目标设备',
@@ -80,8 +80,8 @@ const MESSAGES: Record<Locale, Record<string, string>> = {
     'ws.portExists': '{type} 端口 {port} 已存在',
   },
   en: {
-    'app.title': 'Online TCP/UDP/TLS/WS Debug Tool · IPv6 Ready',
-    'app.documentTitle': 'TCP/UDP/TLS/WS Debug Console | Industrial Terminal',
+    'app.title': 'Free Online Server Test · TCP/UDP/TLS/WS · IPv6',
+    'app.documentTitle': 'Free Online Server Test | TCP/UDP/TLS/WS',
     'app.online': 'Online',
     'app.offline': 'Offline',
     'lang.toggle': 'Switch language / 切换语言',
@@ -113,8 +113,8 @@ const MESSAGES: Record<Locale, Record<string, string>> = {
     'log.tx': 'TX',
     'log.system': 'SYS',
     'log.error': 'ERR',
-    'log.welcomeTitle': 'TCP / UDP / TLS / WS Debug Console',
-    'log.welcomeSubtitle': 'Pick a protocol and create a port to start debugging',
+    'log.welcomeTitle': 'TCP / UDP / TLS / WS Server Test',
+    'log.welcomeSubtitle': 'Create a port to get a public address and let your device connect',
 
     'send.title': 'Send',
     'send.target': 'Target Device',
