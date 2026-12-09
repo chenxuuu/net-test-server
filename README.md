@@ -1,6 +1,6 @@
 # net-test-server
 
-免费在线服务端测试服务，功能对标 [netlab.luatos.com](https://netlab.luatos.com/)。浏览器打开页面即可为当前会话获得一个临时公网端口（TCP / UDP / TLS / WS / WSS），设备连上后即可在浏览器里收发数据，IPv4 / IPv6 均可访问。
+免费在线服务端测试服务。浏览器打开页面即可为当前会话获得一个临时公网端口（TCP / UDP / TLS / WS / WSS），设备连上后即可在浏览器里收发数据，IPv4 / IPv6 均可访问。
 
 ## 快速开始
 
@@ -36,6 +36,10 @@ RUST_LOG=info cargo run
 - WSS 使用 `wss.luatos.org` 的证书，证书更新后服务会自动重载，无需重启
 - 查看日志：`journalctl -u net-test-server -f`
 - 部署细节见 [docs/development.md](docs/development.md)
+
+## 说明
+
+项目最初阶段的功能对标 [netlab.luatos.com](https://netlab.luatos.com/)。
 
 ## 许可证
 
