@@ -249,6 +249,30 @@ onUnmounted(() => {
                       <path d="M5 15H4C2.89543 15 2 14.1046 2 13V4C2 2.89543 2.89543 2 4 2H13C14.1046 2 15 2.89543 15 4V5" stroke="currentColor" stroke-width="2"/>
                     </svg>
                   </div>
+                  <div
+                    class="port-address ws-link"
+                    @click="copyText(SERVER_IPV4 + ':' + port)"
+                    title="点击复制 IPv4:端口"
+                  >
+                    <span class="addr-label">IPv4:PORT</span>
+                    <span class="addr-value">{{ SERVER_IPV4 }}:{{ port }}</span>
+                    <svg class="copy-icon" viewBox="0 0 24 24" fill="none">
+                      <rect x="9" y="9" width="13" height="13" rx="2" stroke="currentColor" stroke-width="2"/>
+                      <path d="M5 15H4C2.89543 15 2 14.1046 2 13V4C2 2.89543 2.89543 2 4 2H13C14.1046 2 15 2.89543 15 4V5" stroke="currentColor" stroke-width="2"/>
+                    </svg>
+                  </div>
+                  <div
+                    class="port-address ws-link"
+                    @click="copyText('[' + SERVER_IPV6 + ']:' + port)"
+                    title="点击复制 IPv6:端口"
+                  >
+                    <span class="addr-label">IPv6:PORT</span>
+                    <span class="addr-value">[{{ SERVER_IPV6 }}]:{{ port }}</span>
+                    <svg class="copy-icon" viewBox="0 0 24 24" fill="none">
+                      <rect x="9" y="9" width="13" height="13" rx="2" stroke="currentColor" stroke-width="2"/>
+                      <path d="M5 15H4C2.89543 15 2 14.1046 2 13V4C2 2.89543 2.89543 2 4 2H13C14.1046 2 15 2.89543 15 4V5" stroke="currentColor" stroke-width="2"/>
+                    </svg>
+                  </div>
                 </div>
                 <p v-if="portType === 'tls'" class="port-note">
                   TLS 使用自签名证书，设备需关闭证书校验

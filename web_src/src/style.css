@@ -424,6 +424,7 @@ body::before {
   letter-spacing: 0.1em;
   color: var(--text-muted);
   min-width: 32px;
+  white-space: nowrap;
 }
 
 .port-address .addr-value {
