@@ -53,8 +53,12 @@ npm run build    # vue-tsc -b && vite build，输出到 ../web
 | `HTTP_PORT` | HTTP / WebSocket 端口，默认 `DEFAULT_HTTP_PORT` |
 | `TCP_BIND` | 临时 TCP 端口的监听地址，默认取 `BIND_ADDRESS`；设备直连这些端口，必须公网可达 |
 | `UDP_BIND` | 临时 UDP 端口的监听地址，默认取 `TCP_BIND` / `BIND_ADDRESS` |
+| `WSS_CERT` | WSS 证书链路径，默认 `/home/ubuntu/wss_cert/fullchain.pem` |
+| `WSS_KEY` | WSS 私钥路径，默认 `/home/ubuntu/wss_cert/privkey.pem` |
 
 HTTP 相关变量由 `src/main.rs` 读取，`TCP_BIND` 在每次创建临时监听端口时由 `src/tcp.rs` 读取。
+
+`WSS_CERT` / `WSS_KEY` 在每次 WSS 握手前检查文件修改时间与大小，内容变化后自动重新加载，无需重启；加载失败（例如证书正在被覆盖）时继续使用上一份证书。文件不存在时回退到自签名证书，便于本地调试。
 
 ### 前端（web_src/src/config.ts）
 
@@ -90,13 +94,23 @@ User=net-test
 WorkingDirectory=/opt/net-test-server
 Environment=HTTP_BIND=127.0.0.1
 Environment=HTTP_PORT=23380
+Environment=WSS_CERT=/opt/net-test-server/certs/fullchain.pem
+Environment=WSS_KEY=/opt/net-test-server/certs/privkey.pem
 ExecStart=/opt/net-test-server/net-test-server /opt/net-test-server/web/
 Restart=always
 ```
 
 - `systemctl enable --now net-test-server` 实现开机自启。
 - HTTP/WebSocket 只监听 `127.0.0.1:23380`，由 nginx 反向代理对外提供服务。
-- 设备使用的临时端口（50000–60000）的 TCP 与 UDP 都必须由防火墙放行；1Panel 等面板默认会丢弃未放行端口。
+- 设备使用的临时端口（50000–60000）的 TCP 与 UDP 都必须由防火墙放行；1Panel 等面板默认会丢弃未放行端口。WSS 走 TCP，不需要额外放行其它端口。
+
+### WSS 证书更新
+
+生产环境把证书放在 `/home/ubuntu/wss_cert/fullchain.pem` 与 `privkey.pem`，部署时通过 `net-test-certs.path` 监听该目录：
+
+- 证书变化后触发 `net-test-certs.service`，同步到 `/opt/net-test-server/certs`（`root:net-test 640`），服务以 `net-test` 用户读取。
+- 服务在下次 WSS 握手时发现文件变化并自动重新加载，无需重启。
+- 更新证书后可用 `journalctl -u net-test-certs -n 20` 与 `journalctl -u net-test-server | grep 'wss certificate'` 确认。
 - 日志：`journalctl -u net-test-server -f`。
 
 ## 调试

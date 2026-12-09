@@ -1,22 +1,21 @@
 use std::{net::SocketAddr, sync::Arc};
 
-use futures_util::{SinkExt, StreamExt};
-use log::{debug, info};
-use tokio::{
-    net::TcpListener,
-    select,
-    sync::{mpsc, watch},
-};
+use log::info;
+use tokio::{net::TcpListener, select, sync::watch};
 use warp::ws::{Message, WebSocket};
 use warp::Filter;
 
-use crate::{config, hex, ports::PortLease, protocol::ServerMessage, session::Session};
+use crate::{
+    config,
+    ports::PortLease,
+    protocol::ServerMessage,
+    session::Session,
+    ws_common::{self, WsMessage},
+};
 
-/// 占住租约并监听 WS 端口，设备以 WebSocket 客户端身份连入
+/// 占住租约并监听 WS 端口，设备以 WebSocket 客户端身份连入。
 ///
-/// 设备连上任意路径都会被接受，握手成功后行为与 TCP 一致：
-/// 收到的文本/二进制帧转 hex 推给浏览器，浏览器下发的数据按 UTF-8
-/// 是否合法选择文本帧或二进制帧（payload 字节不变）。
+/// 设备连上任意路径都会被接受，握手完成后交给 ws_common::run_device 处理。
 pub async fn run_listener(
     session: Arc<Session>,
     lease: PortLease,
@@ -64,75 +63,43 @@ pub async fn run_listener(
 
 async fn handle_device(session: Arc<Session>, websocket: WebSocket, addr: Option<SocketAddr>) {
     let addr = addr.map(|addr| addr.to_string()).unwrap_or_default();
+    ws_common::run_device(session, websocket, addr).await;
+}
 
-    let registration = session.register_tcp_client().await;
-    let id = registration.id;
-    let mut data_rx: mpsc::Receiver<Vec<u8>> = registration.data_rx;
-    let close_tx = registration.close_tx;
-    let mut close_rx = registration.close_rx;
-
-    session
-        .emit(ServerMessage::Connected {
-            client: id.clone(),
-            addr: addr.clone(),
-        })
-        .await;
-    info!("ws client {id} connected from {addr}");
-
-    let (mut sink, mut stream) = websocket.split();
-    let mut shutdown = session.subscribe_shutdown();
-
-    if !*shutdown.borrow() {
-        loop {
-            select! {
-                message = stream.next() => match message {
-                    Some(Ok(message)) => {
-                        if message.is_text() || message.is_binary() {
-                            let bytes = message.as_bytes();
-                            session
-                                .emit(ServerMessage::data(id.clone(), hex::encode(bytes)))
-                                .await;
-                        } else if message.is_ping() {
-                            let payload = message.as_bytes().to_vec();
-                            if sink.send(Message::pong(payload)).await.is_err() {
-                                break;
-                            }
-                        } else if message.is_close() {
-                            break;
-                        }
-                    }
-                    Some(Err(err)) => {
-                        debug!("ws client {id} receive failed: {err}");
-                        break;
-                    }
-                    None => break,
-                },
-                data = data_rx.recv() => match data {
-                    Some(bytes) => {
-                        let message = match std::str::from_utf8(&bytes) {
-                            Ok(text) => Message::text(text.to_owned()),
-                            Err(_) => Message::binary(bytes),
-                        };
-                        if let Err(err) = sink.send(message).await {
-                            debug!("ws client {id} send failed: {err}");
-                            break;
-                        }
-                    }
-                    None => break,
-                },
-                _ = close_rx.changed() => break,
-                _ = shutdown.changed() => break,
-            }
-        }
+impl WsMessage for Message {
+    fn is_text(&self) -> bool {
+        Message::is_text(self)
     }
 
-    let _ = close_tx.send(true);
-    let _ = sink.send(Message::close()).await;
-
-    if session.remove_client(&id).await {
-        session
-            .emit(ServerMessage::Closed { client: id.clone() })
-            .await;
+    fn is_binary(&self) -> bool {
+        Message::is_binary(self)
     }
-    info!("ws client {id} disconnected");
+
+    fn is_ping(&self) -> bool {
+        Message::is_ping(self)
+    }
+
+    fn is_close(&self) -> bool {
+        Message::is_close(self)
+    }
+
+    fn payload_bytes(&self) -> &[u8] {
+        self.as_bytes()
+    }
+
+    fn text_frame(data: String) -> Self {
+        Message::text(data)
+    }
+
+    fn binary_frame(data: Vec<u8>) -> Self {
+        Message::binary(data)
+    }
+
+    fn pong_frame(payload: Vec<u8>) -> Self {
+        Message::pong(payload)
+    }
+
+    fn close_frame() -> Self {
+        Message::close()
+    }
 }

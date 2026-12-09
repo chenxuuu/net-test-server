@@ -11,6 +11,9 @@ export const SERVER_IPV4 = '152.70.80.204';
 /** 用于设备连接的服务器 IPv6 地址 */
 export const SERVER_IPV6 = '2603:c023:1:5fcc:c028:8ed:49a7:6e08';
 
+/** WSS 使用的域名，证书由该域名签发，设备连接时使用 */
+export const WSS_DOMAIN = 'wss.luatos.org';
+
 /** WebSocket 接口路径，需与后端路由保持一致（src/main.rs） */
 export const WS_PATH = '/ws/netlab';
 

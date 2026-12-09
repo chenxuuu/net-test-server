@@ -1,4 +1,4 @@
-use std::{net::IpAddr, ops::RangeInclusive};
+use std::{net::IpAddr, ops::RangeInclusive, path::PathBuf};
 
 /// 默认监听地址。IPv6 通配地址在 Linux 上同时接受 IPv4 连接。
 pub const BIND_ADDRESS: &str = "::";
@@ -16,6 +16,10 @@ pub const UDP_READ_BUFFER: usize = 65535;
 pub const MAX_UDP_PEERS: usize = 64;
 /// TLS 握手超时时间（秒），避免空闲连接长期占用任务
 pub const TLS_HANDSHAKE_TIMEOUT_SECS: u64 = 10;
+/// WSS 证书默认路径（fullchain），可用环境变量 WSS_CERT 覆盖
+pub const DEFAULT_WSS_CERT_PATH: &str = "/home/ubuntu/wss_cert/fullchain.pem";
+/// WSS 私钥默认路径，可用环境变量 WSS_KEY 覆盖
+pub const DEFAULT_WSS_KEY_PATH: &str = "/home/ubuntu/wss_cert/privkey.pem";
 /// WebSocket 事件队列容量。队列满时反向阻塞 TCP 读取，形成背压。
 pub const EVENT_CHANNEL_CAPACITY: usize = 256;
 /// 单个 TCP 客户端下行数据的缓冲队列容量
@@ -64,6 +68,24 @@ pub fn tcp_bind_address() -> IpAddr {
 /// 未设置时回退到 `TCP_BIND` 或 `BIND_ADDRESS`。
 pub fn udp_bind_address() -> IpAddr {
     env_ip("UDP_BIND").unwrap_or_else(tcp_bind_address)
+}
+
+fn env_path(name: &str, default: &str) -> PathBuf {
+    std::env::var(name)
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from(default))
+}
+
+/// WSS 证书链路径，可用 WSS_CERT 环境变量覆盖。
+///
+/// 证书文件变化后会重新加载，无需重启服务。
+pub fn wss_cert_path() -> PathBuf {
+    env_path("WSS_CERT", DEFAULT_WSS_CERT_PATH)
+}
+
+/// WSS 私钥路径，可用 WSS_KEY 环境变量覆盖。
+pub fn wss_key_path() -> PathBuf {
+    env_path("WSS_KEY", DEFAULT_WSS_KEY_PATH)
 }
 
 /// 静态资源目录，取自第一个命令行参数，默认 web/，并补齐末尾分隔符

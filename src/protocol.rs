@@ -31,7 +31,7 @@ pub enum ServerMessage {
 }
 
 impl ServerMessage {
-    /// 端口创建成功，kind 为 tcp 或 udp
+    /// 端口创建成功，kind 为 tcp、udp、tls、ws 或 wss
     pub fn port(port: u16, kind: &str) -> Self {
         Self::Port {
             port,
@@ -61,7 +61,7 @@ impl ServerMessage {
 /// 浏览器请求创建 TCP 端口
 #[derive(Debug, Deserialize)]
 pub struct CreatePort {
-    /// tcp 或 udp，缺省时按 tcp 处理
+    /// tcp / udp / tls / ws / wss，缺省时按 tcp 处理
     #[serde(default, rename = "type")]
     pub kind: Option<String>,
 }

@@ -3,7 +3,7 @@
 - 端点：`ws://<host>:10240/ws/netlab`
 - 只处理文本帧，二进制帧会被忽略。
 - 消息为 JSON；没有 `action` 字段的消息视为心跳并忽略。
-- 下行 TCP / TLS / WS / UDP 数据统一使用十六进制字符串，`hex` 固定为 `true`。
+- 下行 TCP / TLS / WS / WSS / UDP 数据统一使用十六进制字符串，`hex` 固定为 `true`。
 
 ## 上行（浏览器 -> 服务端）
 
@@ -14,9 +14,10 @@
 {"action":"newp","type":"udp"}
 {"action":"newp","type":"tls"}
 {"action":"newp","type":"ws"}
+{"action":"newp","type":"wss"}
 ```
 
-- `type` 支持 `tcp`、`udp`、`tls` 和 `ws`，可省略，缺省按 `tcp` 处理；其他类型返回错误。
+- `type` 支持 `tcp`、`udp`、`tls`、`ws` 和 `wss`，可省略，缺省按 `tcp` 处理；其他类型返回错误。
 - 每个会话只能创建一个端口，重复请求返回 `port <port> already created`。
 
 ### 发送数据 sendc
@@ -27,7 +28,7 @@
 
 - `hex: true`：`data` 按十六进制解码，允许空白分隔；奇数长度或非法字符返回 `hex decode error`。
 - `hex: false`：`data` 按 UTF-8 原始文本发送。
-- TCP / TLS 会写入连接；WS 会发送一帧（可打印 UTF-8 用文本帧，否则用二进制帧，payload 字节不变）；UDP 会把 `data` 作为单个数据报发送给该对端。
+- TCP / TLS 会写入连接；WS / WSS 会发送一帧（可打印 UTF-8 用文本帧，否则用二进制帧，payload 字节不变）；UDP 会把 `data` 作为单个数据报发送给该对端。
 
 ### 关闭客户端 closec
 
@@ -35,7 +36,7 @@
 {"action":"closec","client":"Ab3dE9"}
 ```
 
-- TCP / TLS / WS：只发送关闭信号，`closed` 事件由客户端任务统一推送。
+- TCP / TLS / WS / WSS：只发送关闭信号，`closed` 事件由客户端任务统一推送。
 - UDP：立即移除该对端并推送 `closed`；同一地址再次发来数据时会以新 id 重新出现。
 
 ### 关闭端口 closep
@@ -44,7 +45,7 @@
 {"action":"closep"}
 ```
 
-停止监听、释放端口并断开该端口下的所有设备，服务端随后推送 `port_closed`。关闭后可以在同一会话中重新创建 TCP、UDP、TLS 或 WS 端口。
+停止监听、释放端口并断开该端口下的所有设备，服务端随后推送 `port_closed`。关闭后可以在同一会话中重新创建 TCP、UDP、TLS、WS 或 WSS 端口。
 
 ### 心跳
 
@@ -76,15 +77,22 @@
 - 设备发来的文本帧和二进制帧都会转成 hex 推给浏览器，两者不做区分。
 - 浏览器下发的数据：合法 UTF-8 用文本帧发送，否则用二进制帧；两种方式的 payload 字节与 TCP 一致。
 - 设备发送 Ping 时服务端会回 Pong；设备发送 Close 或连接异常时推送一次 `closed`。
-- 不支持 wss（TLS 加密的 WebSocket）；需要加密时请使用 TLS 端口。
+- 需要加密时使用 WSS 端口：`wss://wss.luatos.org:<端口>/`。
+
+## WSS 行为
+
+- WSS 是 TLS 上的 WebSocket，设备连接 `wss://wss.luatos.org:<端口>/`（需要能解析该域名）。
+- 服务端使用域名证书，握手时会校验证书链，设备端无需关闭证书校验。
+- 证书文件由运维放在服务器的证书目录，文件更新后服务会自动重新加载，无需重启。
+- 除 TLS 握手外，其余行为与 WS 完全一致：`connected` / `data` / `sendc` / `closec` / `closed`。
 
 ## 下行（服务端 -> 浏览器）
 
 | action | 字段 | 说明 |
 | --- | --- | --- |
-| `port` | `port`, `type` | 端口创建成功，`type` 为 `tcp`、`udp`、`tls` 或 `ws` |
+| `port` | `port`, `type` | 端口创建成功，`type` 为 `tcp`、`udp`、`tls`、`ws` 或 `wss` |
 | `port_closed` | `port` | 端口已关闭，监听停止且端口释放 |
-| `connected` | `client`, `addr` | TCP / TLS / WS 设备已连接，或 UDP 首次发现某来源，`client` 为 6 位随机 id |
+| `connected` | `client`, `addr` | TCP / TLS / WS / WSS 设备已连接，或 UDP 首次发现某来源，`client` 为 6 位随机 id |
 | `closed` | `client` | 设备已断开 / UDP 对端已移除，每个客户端只发送一次 |
 | `data` | `client`, `data`, `hex` | 收到设备数据，`data` 为 hex 字符串 |
 | `error` | `msg` | 错误信息 |

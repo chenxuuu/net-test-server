@@ -1,6 +1,6 @@
 # net-test-server
 
-在线 TCP / UDP / TLS / WebSocket 调试服务，功能对标 [netlab.luatos.com](https://netlab.luatos.com/)。浏览器通过 WebSocket 控制，服务端为每个页面会话分配一个临时端口；设备通过 TCP、TLS、WebSocket 连接或 UDP 报文接入后，即可在浏览器里收发数据，IPv4 / IPv6 均可访问。
+在线 TCP / UDP / TLS / WebSocket（含 WSS）调试服务，功能对标 [netlab.luatos.com](https://netlab.luatos.com/)。浏览器通过 WebSocket 控制，服务端为每个页面会话分配一个临时端口；设备通过 TCP、TLS、WebSocket / WSS 连接或 UDP 报文接入后，即可在浏览器里收发数据，IPv4 / IPv6 均可访问。
 
 ## 快速开始
 
@@ -33,6 +33,7 @@ RUST_LOG=info cargo run
 
 - HTTP/WebSocket 只监听 `127.0.0.1:23380`，由 nginx 反向代理对外提供服务
 - 设备使用的临时端口 `50000-60000` 的 TCP 与 UDP 需要在防火墙中放行
+- WSS 使用 `wss.luatos.org` 的证书，证书更新后服务会自动重载，无需重启
 - 查看日志：`journalctl -u net-test-server -f`
 - 部署细节见 [docs/development.md](docs/development.md)
 

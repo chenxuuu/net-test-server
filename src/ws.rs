@@ -11,7 +11,7 @@ use crate::{
     ports::PortAllocator,
     protocol::{CloseClient, CreatePort, SendData, ServerMessage},
     session::Session,
-    tcp, tls, udp, ws_device,
+    tcp, tls, udp, ws_device, wss,
 };
 
 /// 每个浏览器 WebSocket 连接对应一个独立会话：
@@ -116,6 +116,7 @@ async fn create_port(session: &Arc<Session>, ports: &PortAllocator, command: Cre
         Some("udp") => "udp",
         Some("tls") => "tls",
         Some("ws") => "ws",
+        Some("wss") => "wss",
         Some(other) => {
             session
                 .error(format!("unsupported port type: {other}"))
@@ -145,6 +146,7 @@ async fn create_port(session: &Arc<Session>, ports: &PortAllocator, command: Cre
         "udp" => tokio::spawn(udp::run_listener(session.clone(), lease, close_rx)),
         "tls" => tokio::spawn(tls::run_listener(session.clone(), lease, close_rx)),
         "ws" => tokio::spawn(ws_device::run_listener(session.clone(), lease, close_rx)),
+        "wss" => tokio::spawn(wss::run_listener(session.clone(), lease, close_rx)),
         _ => tokio::spawn(tcp::run_listener(session.clone(), lease, close_rx)),
     };
 }

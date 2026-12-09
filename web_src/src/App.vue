@@ -2,7 +2,7 @@
 import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue';
 import { useWebSocket } from './composables/useWebSocket';
 import { formatHex, hexToText, isValidHex, formatBytes, formatTime, copyToClipboard } from './utils';
-import { SERVER_IPV4, SERVER_IPV6 } from './config';
+import { SERVER_IPV4, SERVER_IPV6, WSS_DOMAIN } from './config';
 
 // WebSocket连接
 const {
@@ -39,9 +39,26 @@ const portLabel = computed(() => {
       return 'TLS';
     case 'ws':
       return 'WS';
+    case 'wss':
+      return 'WSS';
     default:
       return 'TCP';
   }
+});
+
+// WS / WSS 端口的设备连接地址，点击即可复制
+const deviceLinks = computed(() => {
+  if (port.value === null) return [];
+  if (portType.value === 'ws') {
+    return [
+      { label: 'WS', url: `ws://${SERVER_IPV4}:${port.value}/` },
+      { label: 'WS', url: `ws://[${SERVER_IPV6}]:${port.value}/` },
+    ];
+  }
+  if (portType.value === 'wss') {
+    return [{ label: 'WSS', url: `wss://${WSS_DOMAIN}:${port.value}/` }];
+  }
+  return [];
 });
 
 // 关闭端口确认弹窗
@@ -236,9 +253,22 @@ onUnmounted(() => {
                 <p v-if="portType === 'tls'" class="port-note">
                   TLS 使用自签名证书，设备需关闭证书校验
                 </p>
-                <p v-if="portType === 'ws'" class="port-note">
-                  设备连接 ws://{{ SERVER_IPV4 }}:{{ port }}/
-                </p>
+                <div v-if="deviceLinks.length" class="port-addresses ws-links">
+                  <div
+                    v-for="link in deviceLinks"
+                    :key="link.url"
+                    class="port-address ws-link"
+                    @click="copyText(link.url)"
+                    title="点击复制"
+                  >
+                    <span class="addr-label">{{ link.label }}</span>
+                    <span class="addr-value">{{ link.url }}</span>
+                    <svg class="copy-icon" viewBox="0 0 24 24" fill="none">
+                      <rect x="9" y="9" width="13" height="13" rx="2" stroke="currentColor" stroke-width="2"/>
+                      <path d="M5 15H4C2.89543 15 2 14.1046 2 13V4C2 2.89543 2.89543 2 4 2H13C14.1046 2 15 2.89543 15 4V5" stroke="currentColor" stroke-width="2"/>
+                    </svg>
+                  </div>
+                </div>
               </div>
             </div>
             
@@ -290,6 +320,17 @@ onUnmounted(() => {
                   <path d="M12 8V16M8 12H16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
                 </svg>
                 创建 WS 端口
+              </button>
+              <button
+                class="btn btn-primary btn-block"
+                @click="createPort('wss')"
+                :disabled="!connected"
+              >
+                <svg class="icon" viewBox="0 0 24 24" fill="none">
+                  <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2"/>
+                  <path d="M12 8V16M8 12H16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+                创建 WSS 端口
               </button>
             </div>
 

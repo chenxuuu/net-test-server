@@ -448,6 +448,17 @@ body::before {
   opacity: 1;
 }
 
+/* WS / WSS 连接地址 */
+.port-addresses.ws-links {
+  margin-top: 0;
+}
+
+.port-address.ws-link .addr-value {
+  white-space: normal;
+  word-break: break-all;
+  line-height: 1.4;
+}
+
 /* ============================================
    Client List - 设备列表
    ============================================ */
