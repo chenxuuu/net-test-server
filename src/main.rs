@@ -7,6 +7,7 @@ mod tcp;
 mod tls;
 mod udp;
 mod ws;
+mod ws_device;
 
 use log::info;
 use warp::Filter;

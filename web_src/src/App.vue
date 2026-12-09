@@ -31,9 +31,18 @@ const messageContainerRef = ref<HTMLElement | null>(null);
 // 显示模式: 默认 ASCII
 const displayMode = ref<'hex' | 'ascii'>('ascii');
 
-const portLabel = computed(() =>
-  portType.value === 'udp' ? 'UDP' : portType.value === 'tls' ? 'TLS' : 'TCP',
-);
+const portLabel = computed(() => {
+  switch (portType.value) {
+    case 'udp':
+      return 'UDP';
+    case 'tls':
+      return 'TLS';
+    case 'ws':
+      return 'WS';
+    default:
+      return 'TCP';
+  }
+});
 
 // 关闭端口确认弹窗
 const showCloseConfirm = ref(false);
@@ -160,7 +169,7 @@ onUnmounted(() => {
             <path d="M12 17V21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
             <circle cx="12" cy="10" r="3" stroke="currentColor" stroke-width="2"/>
           </svg>
-          <span class="logo-text">在线 TCP/UDP/TLS 调试工具 支持 IPV6</span>
+          <span class="logo-text">在线 TCP/UDP/TLS/WS 调试工具 支持 IPV6</span>
         </div>
         
         <div class="status-indicator" :class="{ connected }">
@@ -227,6 +236,9 @@ onUnmounted(() => {
                 <p v-if="portType === 'tls'" class="port-note">
                   TLS 使用自签名证书，设备需关闭证书校验
                 </p>
+                <p v-if="portType === 'ws'" class="port-note">
+                  设备连接 ws://{{ SERVER_IPV4 }}:{{ port }}/
+                </p>
               </div>
             </div>
             
@@ -267,6 +279,17 @@ onUnmounted(() => {
                   <path d="M12 8V16M8 12H16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
                 </svg>
                 创建 TLS 端口
+              </button>
+              <button
+                class="btn btn-primary btn-block"
+                @click="createPort('ws')"
+                :disabled="!connected"
+              >
+                <svg class="icon" viewBox="0 0 24 24" fill="none">
+                  <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2"/>
+                  <path d="M12 8V16M8 12H16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+                创建 WS 端口
               </button>
             </div>
 
@@ -389,7 +412,7 @@ onUnmounted(() => {
                 <path d="M7 8L10 11L7 14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
                 <path d="M12 14H17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
               </svg>
-              <h3 class="welcome-title">TCP / UDP / TLS 调试控制台</h3>
+              <h3 class="welcome-title">TCP / UDP / TLS / WS 调试控制台</h3>
               <p class="welcome-subtitle">选择 TCP 或 UDP 并创建端口开始调试</p>
             </div>
           </div>

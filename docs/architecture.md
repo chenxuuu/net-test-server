@@ -3,12 +3,12 @@
 ## 总览
 
 ```
-浏览器 <-- WebSocket(/ws/netlab) --> warp 服务 <-- TCP / TLS / UDP --> 设备
+浏览器 <-- WebSocket(/ws/netlab) --> warp 服务 <-- TCP / TLS / WS / UDP --> 设备
 ```
 
 - 每个浏览器 WebSocket 连接对应一个独立的 `Session`。
 - 每个 `Session` 最多创建一个临时监听端口（默认 50000–60000），传输协议由 `newp` 的 `type` 决定。
-- TCP / TLS：设备连接该端口后成为会话下的一个 client；UDP：每个来源地址在第一包数据到达时成为 client。
+- TCP / TLS / WS：设备连接该端口后成为会话下的一个 client；UDP：每个来源地址在第一包数据到达时成为 client。
 - 浏览器按 client id 收发数据。
 
 ## 后端模块（src/）
@@ -24,6 +24,7 @@
 | `ws.rs` | 拆分 WebSocket，启动事件转发任务，分发上行命令 |
 | `tcp.rs` | 监听 TCP 端口；`run_connection` 泛化处理 TCP / TLS 连接 |
 | `tls.rs` | 生成自签名证书，监听 TLS 端口并在握手成功后复用 `run_connection` |
+| `ws_device.rs` | 监听 WS 端口，设备以 WebSocket 客户端连入，帧与字节流互转 |
 | `udp.rs` | 监听 UDP 端口，按来源地址注册对端并转发数据报 |
 
 ## 会话生命周期
@@ -31,7 +32,7 @@
 1. `ws::handle` 拆分 WebSocket，创建事件队列和 `Session`，启动转发任务。
 2. 浏览器发送 `newp`，`create_port` 先 `claim_port` 再分配 `PortLease`，然后启动 `run_listener`。
 3. 监听成功后推送 `port`；每 accept 一个设备连接就启动一个 `run_client`。
-4. TCP / TLS：注册 client、推送 `connected`，随后读方向把数据转 hex 推给浏览器，写方向消费浏览器下发的数据；TLS 在 accept 后先完成握手。
+4. TCP / TLS / WS：注册 client、推送 `connected`，随后把设备数据转 hex 推给浏览器，并消费浏览器下发的数据；TLS 在 accept 后先完成握手，WS 在 HTTP 升级完成后开始收发帧。
 5. UDP：`run_udp_listener` 收到数据报后，按来源地址复用或创建 client，首次出现时推送 `connected`，随后推送 `data`。
 6. 设备断开、浏览器执行 `closec`、或会话关闭时，只有一次清理路径发送 `closed`。
 7. 浏览器执行 `closep` 时，会话取出端口状态并向监听任务发送关闭信号，推送 `port_closed`、断开所有设备；监听任务退出后 `PortLease` 归还，可再次创建端口。
@@ -42,7 +43,7 @@
 每个会话有三类任务：
 
 - **事件转发任务**：消费 `events` 队列并写入 WebSocket；写失败或会话关闭时退出，并广播 shutdown。
-- **监听任务**：持有端口租约。TCP 循环 `accept` 并派生客户端任务；TLS 在每个连接上执行带超时的握手后再进入同一处理函数；UDP 循环 `recv_from`，所有对端共享同一个 socket，不额外派生任务。
+- **监听任务**：持有端口租约。TCP 循环 `accept` 并派生客户端任务；TLS 在每个连接上执行带超时的握手后再进入同一处理函数；WS 用 warp 直接在租约端口上提供 WebSocket 升级，每个连接一个设备任务；UDP 循环 `recv_from`，所有对端共享同一个 socket，不额外派生任务。
 - **客户端任务（仅 TCP）**：读循环 `select!` 监听 socket 读取、用户关闭、会话关闭；写任务消费下行 channel。
 
 背压与清理：

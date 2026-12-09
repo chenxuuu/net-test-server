@@ -1,5 +1,5 @@
 // WebSocket Message Types
-export type PortType = 'tcp' | 'udp' | 'tls';
+export type PortType = 'tcp' | 'udp' | 'tls' | 'ws';
 
 export interface WsPortCreated {
   action: 'port';
